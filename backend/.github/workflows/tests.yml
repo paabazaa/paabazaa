@@ -1,13 +1,12 @@
-name: Tests
+name: Backend Tests
 
 on:
   push:
     branches:
-      - master
-      - '*.x'
+      - main
   pull_request:
-  schedule:
-    - cron: '0 0 * * *'
+    branches:
+      - main
 
 permissions:
   contents: read
@@ -35,13 +34,13 @@ jobs:
           coverage: none
 
       - name: Install Composer dependencies
-        run: composer install --prefer-dist --no-interaction --no-progress
+        run: composer install --prefer-dist --no-interaction --no-progress --working-directory=backend
 
       - name: Copy environment file
-        run: cp .env.example .env
+        run: cp backend/.env.example backend/.env
 
       - name: Generate app key
-        run: php artisan key:generate
+        run: php artisan key:generate --working-directory=backend
 
       - name: Execute tests
-        run: php artisan test
+        run: php artisan test --working-directory=backend

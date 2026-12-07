@@ -1,0 +1,46 @@
+name: Deploy to Production
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  backend-deploy:
+    runs-on: ubuntu-latest
+    name: Deploy Backend
+    needs: [backend-tests, frontend-ci]
+    if: always() && needs.backend-tests.result == 'success' && needs.frontend-ci.result == 'success'
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Deploy to server
+        run: |
+          echo "Deploying backend..."
+          # Add your deployment commands here
+          # Example: ssh user@server "cd /path/to/app && git pull && composer install --no-dev && php artisan migrate --force && php artisan config:cache && php artisan route:cache && php artisan view:cache"
+
+  frontend-deploy:
+    runs-on: ubuntu-latest
+    name: Deploy Frontend
+    needs: [backend-tests, frontend-ci]
+    if: always() && needs.backend-tests.result == 'success' && needs.frontend-ci.result == 'success'
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Deploy to Vercel
+        uses: amondnet/vercel-action@v25
+        if: env.VERCEL_TOKEN != ''
+        with:
+          vercel-token: ${{ secrets.VERCEL_TOKEN }}
+          vercel-org-id: ${{ secrets.VERCEL_ORG_ID }}
+          vercel-project-id: ${{ secrets.VERCEL_PROJECT_ID }}
+          working-directory: ./frontend
+          vercel-args: '--prod'
