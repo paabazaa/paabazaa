@@ -26,6 +26,7 @@ interface Enrollment {
   last_lesson_id: number | null;
   last_accessed_at: string | null;
   enrolled_at: string;
+  completed_at?: string | null;
 }
 
 interface Certificate {
@@ -47,6 +48,7 @@ interface LearningPathEnrollment {
     thumbnail: string | null;
     difficulty: string;
     courses_count: number;
+    has_certificate?: boolean;
   };
   overall_progress: number;
   completed_courses_count: number;
@@ -230,6 +232,14 @@ export default function DashboardPage() {
 
   const inProgressCourses = enrollments.filter(e => e.status === 'active');
   const completedCourses = enrollments.filter(e => e.status === 'completed');
+  // /certificates returns a paginated object; link by certificate id, not enrollment id.
+  const certificateList: Certificate[] = Array.isArray(certificates)
+    ? certificates
+    : ((certificates as unknown as { data?: Certificate[] }).data ?? []);
+  const certificatePath = (courseId: number) => {
+    const match = certificateList.find((c) => (c as unknown as { course_id: number }).course_id === courseId);
+    return match ? `/certificates/${match.id}` : '/dashboard/certificates';
+  };
 
   if (loading) {
     return (
@@ -479,7 +489,7 @@ export default function DashboardPage() {
                           <div className="flex items-center justify-between text-sm text-slate-500 dark:text-slate-400">
                             <span>Completed {formatDate(enrollment.completed_at || enrollment.enrolled_at)}</span>
                             <Link
-                              href={`/certificates/${enrollment.id}`}
+                              href={certificatePath(enrollment.course.id)}
                               className="text-primary-600 dark:text-primary-400 hover:underline font-medium"
                             >
                               View Certificate

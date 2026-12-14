@@ -1,6 +1,7 @@
 import { ApiResponse } from '@/types';
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api';
+// NEXT_PUBLIC_API_URL is the backend host; a trailing /api is tolerated.
+const API_BASE_URL = `${(process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000').replace(/\/(api\/?)?$/, '')}/api`;
 
 class ApiClient {
   private token: string | null = null;

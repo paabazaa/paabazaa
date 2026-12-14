@@ -1,3 +1,4 @@
+import { CurrentYear } from '@/components/CurrentYear';
 import Link from 'next/link';
 
 const footerLinks = {
@@ -133,7 +134,7 @@ export function Footer() {
         {/* Bottom */}
         <div className="mt-12 flex flex-col items-center justify-between gap-4 border-t border-neutral-200 pt-8 md:flex-row dark:border-neutral-800">
           <p className="text-slate-500 dark:text-slate-400 text-sm">
-            © {new Date().getFullYear()} LearnHub. All rights reserved.
+            © <CurrentYear /> LearnHub. All rights reserved.
           </p>
           <div className="flex items-center gap-6 text-sm">
             <span className="text-slate-500 dark:text-slate-400">Made with care for learners worldwide</span>

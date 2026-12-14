@@ -1,0 +1,9 @@
+import { PageShell } from '@/components/layout/PageShell';
+
+export const metadata = { title: 'Cookie Policy' };
+
+export default function CookiePolicyPage() {
+  return (
+    <PageShell title="Cookie Policy" intro="This page is being written. Please check back soon." />
+  );
+}

@@ -11,6 +11,14 @@ class Category extends Model
 {
     use HasFactory;
 
+    /** Let URLs use either the slug (public pages) or the numeric id (admin and instructor pages). */
+    public function resolveRouteBinding($value, $field = null)
+    {
+        $field ??= is_numeric($value) ? 'id' : 'slug';
+
+        return $this->where($field, $value)->first();
+    }
+
     protected $fillable = [
         'name',
         'slug',
