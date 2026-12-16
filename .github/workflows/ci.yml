@@ -20,16 +20,24 @@ jobs:
     uses: ./frontend/.github/workflows/ci.yml
     secrets: inherit
 
+  # Nothing secret may ever be reachable from the browser (database admin keys, passwords).
+  frontend-secrets:
+    runs-on: ubuntu-latest
+    name: No secrets in the frontend
+    steps:
+      - uses: actions/checkout@v4
+      - run: scripts/check-no-secrets-in-frontend.sh
+
   # Overall status check
   ci-status:
     runs-on: ubuntu-latest
     name: CI Status
-    needs: [backend-tests, frontend-ci]
+    needs: [backend-tests, frontend-ci, frontend-secrets]
     if: always()
     steps:
       - name: Check all jobs passed
         run: |
-          if [[ "${{ needs.backend-tests.result }}" != "success" ]] || [[ "${{ needs.frontend-ci.result }}" != "success" ]]; then
+          if [[ "${{ needs.backend-tests.result }}" != "success" ]] || [[ "${{ needs.frontend-ci.result }}" != "success" ]] || [[ "${{ needs.frontend-secrets.result }}" != "success" ]]; then
             echo "Some jobs failed"
             exit 1
           fi

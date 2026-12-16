@@ -15,11 +15,9 @@ return new class extends Migration
             $table->index('role_id');
         });
 
-        // Assign default role to existing users
-        $studentRole = \App\Models\Role::where('name', 'student')->first();
-        if ($studentRole) {
-            \App\Models\User::whereNull('role_id')->update(['role_id' => $studentRole->id]);
-        }
+        // Assign the default role to existing users. Plain SQL on purpose: migrations must not
+        // depend on Eloquent models, which change over time (soft deletes, scopes) after this runs.
+        \DB::statement("update users set role_id = (select id from roles where name = 'student') where role_id is null");
     }
 
     public function down(): void

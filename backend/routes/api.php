@@ -49,7 +49,7 @@ Route::get('/search/popular', [SearchController::class, 'popularSearches']);
 Route::get('/search/trending', [SearchController::class, 'trendingTopics']);
 
 // AI routes (public but require auth for personalized features)
-Route::middleware('auth:sanctum')->group(function () {
+Route::middleware(['auth:sanctum', 'audit.actor'])->group(function () {
     Route::post('/ai/recommend-courses', [AiController::class, 'recommendCourses']);
     Route::post('/ai/explain-topic', [AiController::class, 'explainTopic']);
     Route::post('/ai/generate-study-plan', [AiController::class, 'generateStudyPlan']);
@@ -59,7 +59,7 @@ Route::middleware('auth:sanctum')->group(function () {
 });
 
 // Protected routes
-Route::middleware('auth:sanctum')->group(function () {
+Route::middleware(['auth:sanctum', 'audit.actor'])->group(function () {
     // Auth
     Route::post('/auth/logout', [AuthController::class, 'logout']);
     Route::post('/auth/logout-all', [AuthController::class, 'logoutAll']);
@@ -150,7 +150,7 @@ Route::middleware('auth:sanctum')->group(function () {
 });
 
 // Instructor routes
-Route::middleware(['auth:sanctum', 'role:instructor,admin'])->prefix('instructor')->group(function () {
+Route::middleware(['auth:sanctum', 'audit.actor', 'role:instructor,admin'])->prefix('instructor')->group(function () {
     // Courses
     Route::get('/courses', [CourseController::class, 'instructorIndex']);
     Route::post('/courses', [CourseController::class, 'store']);
@@ -197,7 +197,7 @@ Route::middleware(['auth:sanctum', 'role:instructor,admin'])->prefix('instructor
 });
 
 // Admin routes
-Route::middleware(['auth:sanctum', 'role:admin'])->prefix('admin')->group(function () {
+Route::middleware(['auth:sanctum', 'audit.actor', 'role:admin'])->prefix('admin')->group(function () {
     // Users
     Route::get('/users', [UserController::class, 'adminIndex']);
     Route::get('/users/{user}', [UserController::class, 'adminShow']);

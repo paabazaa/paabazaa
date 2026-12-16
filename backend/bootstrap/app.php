@@ -12,7 +12,11 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        $middleware->alias(['role' => \App\Http\Middleware\CheckRole::class]);
+        $middleware->alias([
+            'role' => \App\Http\Middleware\CheckRole::class,
+            'audit.actor' => \App\Http\Middleware\SetAuditActor::class,
+        ]);
+        $middleware->api(append: [\App\Http\Middleware\NormalizeEmail::class]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         //

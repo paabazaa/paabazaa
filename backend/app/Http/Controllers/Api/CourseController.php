@@ -102,7 +102,7 @@ class CourseController extends Controller
             ->where(function ($q) use ($query) {
                 $q->where('title', 'like', "%{$query}%")
                   ->orWhere('short_description', 'like', "%{$query}%")
-                  ->orWhere('skills_gained', 'like', "%{$query}%");
+                  ->orWhereRaw('cast(skills_gained as text) like ?', ["%{$query}%"]);
             })
             ->with(['instructor', 'category'])
             ->withCount(['enrollments', 'reviews'])

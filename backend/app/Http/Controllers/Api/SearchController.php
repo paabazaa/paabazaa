@@ -51,7 +51,7 @@ class SearchController extends Controller
                     $q->where('title', 'like', "%{$query}%")
                       ->orWhere('short_description', 'like', "%{$query}%")
                       ->orWhere('description', 'like', "%{$query}%")
-                      ->orWhere('skills_gained', 'like', "%{$query}%")
+                      ->orWhereRaw('cast(skills_gained as text) like ?', ["%{$query}%"])
                       ->orWhereHas('instructor', function ($iq) use ($query) {
                           $iq->where('name', 'like', "%{$query}%");
                       });
@@ -132,7 +132,7 @@ class SearchController extends Controller
                       ->orWhereHas('profile', function ($pq) use ($query) {
                           $pq->where('headline', 'like', "%{$query}%")
                              ->orWhere('bio', 'like', "%{$query}%")
-                             ->orWhere('skills', 'like', "%{$query}%");
+                             ->orWhereRaw('cast(skills as text) like ?', ["%{$query}%"]);
                       });
                 })
                 ->withCount(['taughtCourses' => function ($q) {

@@ -39,13 +39,98 @@ jobs:
           coverage: none
 
       - name: Install Composer dependencies
-        run: composer install --prefer-dist --no-interaction --no-progress --working-directory=backend
+        working-directory: backend
+        run: composer install --prefer-dist --no-interaction --no-progress
 
       - name: Copy environment file
-        run: cp backend/.env.example backend/.env
+        working-directory: backend
+        run: cp .env.example .env
 
       - name: Generate app key
-        run: php artisan key:generate --working-directory=backend
+        working-directory: backend
+        run: php artisan key:generate
 
       - name: Execute tests
-        run: php artisan test --working-directory=backend
+        working-directory: backend
+        run: php artisan test
+
+  # Runs the REAL Laravel migrations on Postgres (the tests above use SQLite, which cannot check row
+  # level security, triggers or partial indexes), then proves the protections and a backup restore.
+  database:
+    runs-on: ubuntu-latest
+    name: Postgres migrations, safety checks and restore test
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: paabazaa_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+
+    env:
+      DB_CONNECTION: pgsql
+      DB_HOST: 127.0.0.1
+      DB_PORT: 5432
+      DB_DATABASE: paabazaa_ci
+      DB_USERNAME: postgres
+      DB_PASSWORD: postgres
+      PGPASSWORD: postgres
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: 8.3
+          extensions: dom, curl, libxml, mbstring, zip, pcntl, pdo, pdo_pgsql
+          coverage: none
+
+      - name: Install Composer dependencies
+        working-directory: backend
+        run: composer install --prefer-dist --no-interaction --no-progress
+
+      - name: Prepare environment
+        working-directory: backend
+        run: |
+          cp .env.example .env
+          php artisan key:generate
+
+      - name: Run all migrations on Postgres
+        working-directory: backend
+        run: php artisan migrate --force
+
+      - name: Bad data is refused (constraints, RLS, audit log)
+        run: psql -h 127.0.0.1 -U postgres -d paabazaa_ci -v ON_ERROR_STOP=1 -At -f backend/database/ops/behavior-test.sql | tee /tmp/behaviour.txt && grep -q "BEHAVIOUR CHECKS PASSED" /tmp/behaviour.txt
+
+      - name: Seed test data
+        working-directory: backend
+        run: php artisan db:seed --force
+
+      - name: Checklist health check
+        run: |
+          psql -h 127.0.0.1 -U postgres -d paabazaa_ci -v ON_ERROR_STOP=1 -At -F '|' -f backend/database/ops/verify.sql | tee /tmp/verify.txt
+          ! grep -q '|FAIL|' /tmp/verify.txt
+
+      - name: Backup and restore test
+        env:
+          SOURCE_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/paabazaa_ci
+          RESTORE_ADMIN_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
+          ALLOW_SAME_SERVER: "1"
+        run: |
+          scripts/db-backup.sh "$RUNNER_TEMP/backups"
+          scripts/db-restore-test.sh "$(ls "$RUNNER_TEMP"/backups/*.dump | tail -1)"
+
+      - name: Migrations roll back and re-apply
+        working-directory: backend
+        run: |
+          php artisan migrate:rollback --step=4 --force
+          php artisan migrate --force

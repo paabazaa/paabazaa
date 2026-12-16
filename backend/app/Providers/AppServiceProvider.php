@@ -19,6 +19,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        //
+        // Live database safety: migrate:fresh, db:wipe, migrate:reset and migrate:rollback refuse to
+        // run when APP_ENV=production, so a mistyped command on the live server cannot erase it.
+        \Illuminate\Support\Facades\DB::prohibitDestructiveCommands($this->app->isProduction());
     }
 }

@@ -95,7 +95,29 @@ return [
             'prefix' => '',
             'prefix_indexes' => true,
             'search_path' => 'public',
-            'sslmode' => 'prefer',
+            'sslmode' => env('DB_SSLMODE', 'prefer'),
+            'application_name' => env('DB_APPLICATION_NAME', 'paabazaa-api'),
+            // Set DB_POOLED=true when DB_HOST is a transaction-mode pooler (Supabase port 6543):
+            // those poolers cannot keep prepared statements between queries.
+            'options' => env('DB_POOLED', false) ? [PDO::ATTR_EMULATE_PREPARES => true] : [],
+        ],
+
+        // Direct (or session-mode) connection. Run migrations with it, never through the
+        // transaction-mode pooler:   php artisan migrate --database=pgsql_direct
+        'pgsql_direct' => [
+            'driver' => 'pgsql',
+            'url' => env('DB_DIRECT_URL'),
+            'host' => env('DB_DIRECT_HOST', env('DB_HOST', '127.0.0.1')),
+            'port' => env('DB_DIRECT_PORT', '5432'),
+            'database' => env('DB_DIRECT_DATABASE', env('DB_DATABASE', 'laravel')),
+            'username' => env('DB_DIRECT_USERNAME', env('DB_USERNAME', 'root')),
+            'password' => env('DB_DIRECT_PASSWORD', env('DB_PASSWORD', '')),
+            'charset' => 'utf8',
+            'prefix' => '',
+            'prefix_indexes' => true,
+            'search_path' => 'public',
+            'sslmode' => env('DB_SSLMODE', 'prefer'),
+            'application_name' => 'paabazaa-migrations',
         ],
 
         'sqlsrv' => [
