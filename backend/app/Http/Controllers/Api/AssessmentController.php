@@ -172,32 +172,15 @@ class AssessmentController extends Controller
             ], 422);
         }
 
+        // Keep the answers sent with the submission.
+        if (is_array(request('answers'))) {
+            $attempt->answers = request('answers');
+        }
+
         $attempt->submit();
 
-        // If passed, check if course can be completed
         if ($attempt->status === 'passed') {
-            $enrollment = $attempt->enrollment;
-            $course = $enrollment->course;
-
-            // Check if all assessments passed
-            $allAssessmentsPassed = true;
-            foreach ($course->assessments()->where('is_published', true)->get() as $assessment) {
-                $passedAttempt = $enrollment->assessmentAttempts()
-                    ->where('assessment_id', $assessment->id)
-                    ->where('status', 'passed')
-                    ->first();
-                if (!$passedAttempt) {
-                    $allAssessmentsPassed = false;
-                    break;
-                }
-            }
-
-            // Check if all required lessons completed
-            $allLessonsComplete = $enrollment->overall_progress >= 100;
-
-            if ($allAssessmentsPassed && $allLessonsComplete && $enrollment->status === 'active') {
-                $enrollment->completeCourse();
-            }
+            $attempt->enrollment->completeIfEligible();
         }
 
         return response()->json([
@@ -546,6 +529,11 @@ class AssessmentController extends Controller
         }
 
         $attempt->manualGrade($request->score, $user, $request->feedback ?? []);
+
+        // A marked assignment or exam may be the last thing outstanding.
+        if ($attempt->status === 'passed') {
+            $attempt->enrollment->completeIfEligible();
+        }
 
         return response()->json([
             'success' => true,

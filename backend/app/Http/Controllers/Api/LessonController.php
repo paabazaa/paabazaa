@@ -189,6 +189,11 @@ class LessonController extends Controller
         $enrollment->last_accessed_at = now();
         $enrollment->save();
 
+        if ($progress->is_completed) {
+            $enrollment->updateProgress();
+            $enrollment->completeIfEligible();
+        }
+
         // Update user profile streak
         $user->profile->updateStreak();
 

@@ -44,6 +44,7 @@ interface Course {
   thumbnail: string | null;
   instructor: { name: string };
   modules: Module[];
+  assessments?: Array<{ id: number; title: string; type: string; is_published: boolean }>;
 }
 
 interface Enrollment {
@@ -499,6 +500,30 @@ export default function LessonPage() {
                 <div className="prose prose-slate dark:prose-invert max-w-none mb-8">
                   <div dangerouslySetInnerHTML={{ __html: currentLesson.content }} />
                 </div>
+              )}
+
+              {/* Assignments and exams: all must be passed for the certificate */}
+              {course.assessments?.some((a) => a.is_published) && (
+                <Card className="mb-8">
+                  <CardHeader>
+                    <CardTitle>Assignments and exams</CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    <p className="mb-3 text-sm text-slate-500 dark:text-slate-400">
+                      Finish every lesson and pass each of these to receive your certificate.
+                    </p>
+                    <ul className="space-y-2">
+                      {course.assessments.filter((a) => a.is_published).map((a) => (
+                        <li key={a.id}>
+                          <Link href={`/assessments/${a.id}`} className="text-primary-600 dark:text-primary-400 hover:underline">
+                            {a.title}
+                          </Link>
+                          <span className="ml-2 text-sm capitalize text-slate-500">{a.type}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </CardContent>
+                </Card>
               )}
 
               {/* Resources */}

@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { Header } from '@/components/layout/Header';
 import { Footer } from '@/components/layout/Footer';
@@ -86,7 +87,7 @@ export default function AssessmentPage() {
           fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'}/api/assessments/${assessmentId}`, {
             headers: { Authorization: `Bearer ${token}` },
           }),
-          fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'}/api/assessments/${assessmentId}/attempts`, {
+          fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'}/api/assessments/${assessmentId}`, {
             headers: { Authorization: `Bearer ${token}` },
           }),
         ]);
@@ -98,6 +99,8 @@ export default function AssessmentPage() {
 
         if (assessmentData.success) {
           setAssessment(assessmentData.data.assessment);
+          // Set even before the first attempt, or Start stays disabled.
+          setRemainingAttempts(assessmentData.data.remaining_attempts || 0);
         }
 
         if (attemptsData.success) {
@@ -107,8 +110,6 @@ export default function AssessmentPage() {
           // Find the latest attempt
           const latestAttempt = attemptList[0];
           if (latestAttempt) {
-            setRemainingAttempts(assessmentData.data.remaining_attempts || 0);
-
             if (latestAttempt.status === 'in_progress') {
               setCurrentAttempt(latestAttempt);
               setViewMode('attempt');
@@ -193,7 +194,7 @@ export default function AssessmentPage() {
 
       // Refresh attempts
       const attemptsRes = await fetch(
-        `${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'}/api/assessments/${assessmentId}/attempts`,
+        `${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'}/api/assessments/${assessmentId}`,
         { headers: { Authorization: `Bearer ${token}` } }
       );
       const attemptsData = await attemptsRes.json();

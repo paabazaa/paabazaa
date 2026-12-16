@@ -4,12 +4,13 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Enrollment extends Model
 {
-    use HasFactory;
+    use HasFactory, SoftDeletes;
 
     protected $fillable = [
         'user_id',
@@ -79,14 +80,18 @@ class Enrollment extends Model
 
     public function updateProgress(): void
     {
-        $totalRequiredLessons = $this->course->lessons()->where('is_required', true)->count();
+        $totalRequiredLessons = count($this->requiredLessonIds());
         if ($totalRequiredLessons === 0) {
             $this->overall_progress = 100;
             $this->save();
             return;
         }
 
-        $completedLessons = $this->lessonProgress()->where('is_completed', true)->count();
+        // Only required lessons count, so optional ones cannot stand in for them.
+        $completedLessons = $this->lessonProgress()
+            ->where('is_completed', true)
+            ->whereIn('lesson_id', $this->requiredLessonIds())
+            ->count();
         $this->overall_progress = round(($completedLessons / $totalRequiredLessons) * 100, 2);
         $this->save();
     }
@@ -106,14 +111,58 @@ class Enrollment extends Model
         }
         $this->updateProgress();
 
-        // Check if course is completed
-        if ($this->overall_progress >= 100 && $this->status === 'active') {
+        $this->completeIfEligible();
+    }
+
+    private function requiredLessonIds(): array
+    {
+        return $this->course->lessons()
+            ->where('lessons.is_required', true)
+            ->where('lessons.is_published', true)
+            ->pluck('lessons.id')
+            ->all();
+    }
+
+    /** Every required lesson is done and every published quiz, exam, assignment and project is passed. */
+    public function requirementsMet(): bool
+    {
+        $lessonIds = $this->requiredLessonIds();
+        $lessonsDone = $this->lessonProgress()
+            ->where('is_completed', true)
+            ->whereIn('lesson_id', $lessonIds)
+            ->count();
+
+        if ($lessonsDone < count($lessonIds)) {
+            return false;
+        }
+
+        foreach ($this->course->assessments()->where('is_published', true)->get() as $assessment) {
+            $passed = $this->assessmentAttempts()
+                ->where('assessment_id', $assessment->id)
+                ->where('status', 'passed')
+                ->first();
+            if (!$passed) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    public function completeIfEligible(): void
+    {
+        if ($this->status === 'active' && $this->requirementsMet()) {
             $this->completeCourse();
         }
     }
 
     public function completeCourse(): void
     {
+        // Stay active until then, so the student can still take what is outstanding.
+        if (!$this->requirementsMet()) {
+            return;
+        }
+
         $this->status = 'completed';
         $this->completed_at = now();
         $this->overall_progress = 100;
@@ -136,21 +185,8 @@ class Enrollment extends Model
             return $existing;
         }
 
-        // Check all requirements met
-        if ($this->overall_progress < 100) {
+        if (!$this->requirementsMet()) {
             return null;
-        }
-
-        // Check assessments passed
-        $requiredAssessments = $this->course->assessments()->where('is_published', true)->get();
-        foreach ($requiredAssessments as $assessment) {
-            $passedAttempt = $this->assessmentAttempts()
-                ->where('assessment_id', $assessment->id)
-                ->where('status', 'passed')
-                ->first();
-            if (!$passedAttempt) {
-                return null; // Assessment not passed
-            }
         }
 
         return Certificate::create([

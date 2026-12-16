@@ -4,11 +4,12 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class AssessmentAttempt extends Model
 {
-    use HasFactory;
+    use HasFactory, SoftDeletes;
 
     protected $fillable = [
         'assessment_id',
@@ -88,7 +89,7 @@ class AssessmentAttempt extends Model
         $this->feedback = $feedback;
 
         // Determine pass/fail for auto-graded portions
-        $autoGradedQuestions = $questions->where('isAutoGradable', true);
+        $autoGradedQuestions = $questions->filter(fn ($question) => $question->isAutoGradable());
         if ($autoGradedQuestions->count() === $questions->count()) {
             // Fully auto-graded
             $this->status = $this->percentage >= $this->assessment->passing_score ? 'passed' : 'failed';
