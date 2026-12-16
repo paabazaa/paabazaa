@@ -266,7 +266,7 @@ class LessonController extends Controller
             'module_id' => 'required|exists:modules,id',
             'title' => 'required|string|max:255',
             'description' => 'nullable|string',
-            'type' => 'required|in:video,text,quiz,assignment,live',
+            'type' => 'required|in:video,text,quiz,assignment,live,discussion,lab',
             'video_url' => 'nullable|string|url',
             'video_provider' => 'nullable|in:mux,cloudflare,youtube,vimeo,self',
             'video_duration_seconds' => 'nullable|integer|min:0',
@@ -331,7 +331,7 @@ class LessonController extends Controller
         $validator = Validator::make($request->all(), [
             'title' => 'sometimes|string|max:255',
             'description' => 'nullable|string',
-            'type' => 'sometimes|in:video,text,quiz,assignment,live',
+            'type' => 'sometimes|in:video,text,quiz,assignment,live,discussion,lab',
             'video_url' => 'nullable|string|url',
             'video_provider' => 'nullable|in:mux,cloudflare,youtube,vimeo,self',
             'video_duration_seconds' => 'nullable|integer|min:0',

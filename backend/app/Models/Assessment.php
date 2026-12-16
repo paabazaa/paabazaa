@@ -13,6 +13,9 @@ class Assessment extends Model
     use HasFactory, SoftDeletes;
 
     protected $fillable = [
+        'is_graded',
+        'weight',
+        'due_at',
         'course_id',
         'lesson_id',
         'title',
@@ -36,6 +39,9 @@ class Assessment extends Model
     protected function casts(): array
     {
         return [
+            'is_graded' => 'boolean',
+            'weight' => 'decimal:2',
+            'due_at' => 'datetime',
             'time_limit_minutes' => 'integer',
             'max_attempts' => 'integer',
             'passing_score' => 'integer',

@@ -50,3 +50,27 @@ Run migrations with `php artisan migrate --database=pgsql_direct --force`.
 psql "$DATABASE_URL" -f backend/database/ops/verify.sql           # any environment, read-only
 psql "$DEV_DATABASE_URL" -f backend/database/ops/behavior-test.sql # dev only; rolls back
 ```
+
+## Coursera-style structure
+
+Coursera's real database is not public, so this models Coursera's public product features. Every new table has timestamps, row level security, foreign keys and indexes, and (where user-facing) soft deletes and audit triggers like the rest.
+
+| Coursera feature | Tables / columns |
+|---|---|
+| Partner universities and companies | `organizations`, `courses.organization_id`, `learning_paths.organization_id` |
+| Several instructors per course | `course_instructors` (lead / co-instructor; the creator is added as lead by a trigger) |
+| Skills you gain, skill search | `skills`, `course_skills` |
+| Course languages and subtitles | `courses.language_code`, `courses.subtitle_languages` |
+| Cohort sessions with start dates | `course_sessions`, `enrollments.course_session_id` |
+| Audit (free) vs verified (paid, certificate) | `enrollments.enrollment_mode`, `courses.allow_audit` |
+| Graded, weighted, due assessments | `assessments.is_graded / weight (0-100) / due_at`, `enrollments.final_grade` |
+| Peer-graded assignments | `peer_reviews` (a learner cannot review their own work; one review per reviewer per attempt) |
+| More lesson and assessment types | discussion, lab; peer_assignment, programming |
+| Save for later / wishlist | `course_saves` |
+| Notes on a video | `lesson_notes` |
+| Financial aid | `financial_aid_applications` (one open application per learner per course) |
+| Coursera for Business teams | `teams`, `team_members`, `team_courses` |
+| Specialization / Professional Certificate / Degree | `learning_paths.kind` |
+| Fast "most popular / top rated" lists | `courses.cached_rating_avg / cached_rating_count / cached_enrollment_count`, kept correct by database triggers (not writable from the app) |
+
+Migrations `2026_12_17_000001` and `000002`. Roll back with `php artisan migrate:rollback --step=2` (after the earlier four: `--step=6`).

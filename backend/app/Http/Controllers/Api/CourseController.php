@@ -345,6 +345,8 @@ class CourseController extends Controller
             'target_audience' => 'nullable|array',
             'has_certificate' => 'boolean',
             'passing_score' => 'integer|min:0|max:100',
+            'language_code' => 'sometimes|string|max:10',
+            'allow_audit' => 'boolean',
         ]);
 
         if ($validator->fails()) {
@@ -412,6 +414,8 @@ class CourseController extends Controller
             'has_certificate' => 'boolean',
             'certificate_template' => 'nullable|string',
             'passing_score' => 'integer|min:0|max:100',
+            'language_code' => 'sometimes|string|max:10',
+            'allow_audit' => 'boolean',
             'allow_reviews' => 'boolean',
         ]);
 

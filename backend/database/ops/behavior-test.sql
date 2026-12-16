@@ -26,8 +26,8 @@ end $f$;
 insert into users (name, email, password, role_id) values ('Ada Test', 'ada@example.test', 'hash-secret', (select id from roles where name = 'student'));
 insert into categories (name, slug) values ('Cat', 'cat');
 insert into courses (title, slug, short_description, description, instructor_id, category_id)
-  values ('C', 'c', 's', 'd', (select id from users limit 1), (select id from categories limit 1));
-insert into enrollments (user_id, course_id) values ((select id from users limit 1), (select id from courses limit 1));
+  values ('C', 'c', 's', 'd', (select id from users where email = 'ada@example.test'), (select id from categories where slug = 'cat'));
+insert into enrollments (user_id, course_id) values ((select id from users where email = 'ada@example.test'), (select id from courses where slug = 'c'));
 
 -- 7 unique emails / 6 required fields / 8 foreign keys / checks
 select pg_temp.must_fail('7  same email in different capitals is refused',
@@ -37,22 +37,22 @@ select pg_temp.must_fail('6  user without a role is refused',
 select pg_temp.must_fail('6  user without a name is refused',
   $$insert into users (email,password,role_id) values ('nn@example.test','p',(select id from roles limit 1))$$);
 select pg_temp.must_fail('8  enrollment for a course that does not exist is refused',
-  $$insert into enrollments (user_id,course_id) values ((select id from users limit 1), 999999)$$);
+  $$insert into enrollments (user_id,course_id) values ((select id from users where email = 'ada@example.test'), 999999)$$);
 select pg_temp.must_fail('8  last_lesson_id must point at a real lesson',
   $$update enrollments set last_lesson_id = 999999$$);
 select pg_temp.must_fail('6  review rating 9 is refused',
-  $$insert into reviews (course_id,user_id,enrollment_id,rating) values ((select id from courses limit 1),(select id from users limit 1),(select id from enrollments limit 1),9)$$);
+  $$insert into reviews (course_id,user_id,enrollment_id,rating) values ((select id from courses where slug = 'c'),(select id from users where email = 'ada@example.test'),(select id from enrollments limit 1),9)$$);
 select pg_temp.must_fail('6  negative course price is refused', $$update courses set price = -5$$);
 select pg_temp.must_fail('6  a role in use cannot be deleted', $$delete from roles where name = 'student'$$);
 
 -- 5 soft deletes: a deleted review must not block writing a new one, but two live ones are still refused
 select pg_temp.must_work('5  first review accepted',
-  $$insert into reviews (course_id,user_id,enrollment_id,rating) values ((select id from courses limit 1),(select id from users limit 1),(select id from enrollments limit 1),5)$$);
+  $$insert into reviews (course_id,user_id,enrollment_id,rating) values ((select id from courses where slug = 'c'),(select id from users where email = 'ada@example.test'),(select id from enrollments limit 1),5)$$);
 select pg_temp.must_fail('5  second live review for the same enrollment is refused',
-  $$insert into reviews (course_id,user_id,enrollment_id,rating) values ((select id from courses limit 1),(select id from users limit 1),(select id from enrollments limit 1),4)$$);
+  $$insert into reviews (course_id,user_id,enrollment_id,rating) values ((select id from courses where slug = 'c'),(select id from users where email = 'ada@example.test'),(select id from enrollments limit 1),4)$$);
 update reviews set deleted_at = now();
 select pg_temp.must_work('5  after soft-deleting, a new review is accepted',
-  $$insert into reviews (course_id,user_id,enrollment_id,rating) values ((select id from courses limit 1),(select id from users limit 1),(select id from enrollments limit 1),4)$$);
+  $$insert into reviews (course_id,user_id,enrollment_id,rating) values ((select id from courses where slug = 'c'),(select id from users where email = 'ada@example.test'),(select id from enrollments limit 1),4)$$);
 
 -- 4 timestamps
 insert into categories (name, slug, created_at, updated_at) values ('Old', 'old', '2000-01-01', '2000-01-01');
@@ -61,12 +61,12 @@ select pg_temp.expect('4  updated_at moves forward on update, created_at stays',
   (select updated_at > '2000-01-02' and created_at = '2000-01-01' from categories where slug = 'old'));
 
 -- 13 audit log
-select set_config('app.user_id', (select id::text from users limit 1), true);
-update users set name = 'Ada Renamed';
+select set_config('app.user_id', (select id::text from users where email = 'ada@example.test'), true);
+update users set name = 'Ada Renamed' where email = 'ada@example.test';
 select pg_temp.expect('13 rename recorded with who did it and which field',
   exists (select 1 from audit_logs where table_name = 'users' and action = 'UPDATE' and changed_fields = array['name']
-          and actor_id = (select id from users limit 1)));
-update users set password = 'new-secret-hash';
+          and actor_id = (select id from users where email = 'ada@example.test')));
+update users set password = 'new-secret-hash' where email = 'ada@example.test';
 select pg_temp.expect('13 password change recorded by field name only',
   exists (select 1 from audit_logs where table_name = 'users' and changed_fields = array['password']));
 select pg_temp.expect('13 password values never appear in the log',
@@ -78,6 +78,71 @@ select pg_temp.expect('13 inserts are logged', exists (select 1 from audit_logs 
 select pg_temp.must_fail('13 log entries cannot be edited', $$update audit_logs set action = 'INSERT'$$);
 select pg_temp.must_fail('13 log entries cannot be deleted', $$delete from audit_logs$$);
 select pg_temp.must_fail('13 log cannot be truncated', $$truncate audit_logs$$);
+
+-- Coursera-style structure -------------------------------------------------------------------------------
+insert into organizations (name, slug) values ('Test University', 'test-university');
+select pg_temp.must_fail('C  organization names are unique whatever the capitals',
+  $$insert into organizations (name, slug) values ('TEST university', 'other')$$);
+select pg_temp.expect('C  a new course automatically lists its creator as lead instructor',
+  exists (select 1 from course_instructors where course_id = (select id from courses where slug = 'c')
+          and user_id = (select instructor_id from courses where slug = 'c') and role = 'lead'));
+select pg_temp.must_fail('C  the same instructor cannot be added to a course twice',
+  $$insert into course_instructors (course_id, user_id) values ((select id from courses where slug = 'c'), (select id from users where email = 'ada@example.test'))$$);
+select pg_temp.must_fail('C  skills are unique whatever the capitals',
+  $$insert into skills (name, slug) values ('Python', 'python'), ('PYTHON', 'python-2')$$);
+select pg_temp.must_fail('C  a session cannot end before it starts',
+  $$insert into course_sessions (course_id, starts_at, ends_at) values ((select id from courses where slug = 'c'), '2027-02-01', '2027-01-01')$$);
+select pg_temp.must_fail('C  a graded item cannot weigh more than 100 percent',
+  $$insert into assessments (course_id, title, weight) values ((select id from courses where slug = 'c'), 'Heavy', 150)$$);
+select pg_temp.must_fail('C  enrollment mode must be audit or verified', $$update enrollments set enrollment_mode = 'free'$$);
+select pg_temp.must_work('C  discussion prompts are an allowed lesson type',
+  $$insert into modules (course_id, title) values ((select id from courses where slug = 'c'), 'M'); insert into lessons (module_id, title, type) values ((select max(id) from modules), 'Discuss', 'discussion')$$);
+select pg_temp.must_fail('C  an unknown lesson type is refused',
+  $$insert into lessons (module_id, title, type) values ((select max(id) from modules), 'x', 'bogus')$$);
+select pg_temp.must_fail('C  a saved course cannot be saved twice',
+  $$insert into course_saves (user_id, course_id) values ((select id from users where email = 'ada@example.test'), (select id from courses where slug = 'c')), ((select id from users where email = 'ada@example.test'), (select id from courses where slug = 'c'))$$);
+select pg_temp.must_fail('C  financial aid needs a stated reason',
+  $$insert into financial_aid_applications (user_id, course_id, goals) values ((select id from users where email = 'ada@example.test'), (select id from courses where slug = 'c'), 'g')$$);
+
+-- peer review: nobody grades their own work
+insert into users (name, email, password, role_id) values ('Peer', 'peer@example.test', 'x', (select id from roles where name = 'student'));
+insert into assessments (course_id, title, type) values ((select id from courses where slug = 'c'), 'Essay', 'peer_assignment');
+insert into assessment_attempts (assessment_id, user_id, enrollment_id, attempt_number)
+  values ((select max(id) from assessments), (select id from users where email = 'ada@example.test'), (select id from enrollments limit 1), 1);
+select pg_temp.must_fail('C  a learner cannot peer-review their own submission',
+  $$insert into peer_reviews (assessment_attempt_id, reviewer_id) values ((select max(id) from assessment_attempts), (select id from users where email = 'ada@example.test'))$$);
+select pg_temp.must_work('C  another learner can review it',
+  $$insert into peer_reviews (assessment_attempt_id, reviewer_id) values ((select max(id) from assessment_attempts), (select id from users where email = 'peer@example.test'))$$);
+
+-- teams
+insert into teams (name, slug, owner_id) values ('Acme', 'acme', (select id from users where email = 'ada@example.test'));
+select pg_temp.must_fail('C  a team owner cannot be deleted while owning a team',
+  $$delete from users where email = 'ada@example.test'$$);
+insert into team_members (team_id, user_id) values ((select id from teams limit 1), (select id from users where email = 'peer@example.test'));
+select pg_temp.must_fail('C  a person cannot join the same team twice',
+  $$insert into team_members (team_id, user_id) values ((select id from teams limit 1), (select id from users where email = 'peer@example.test'))$$);
+update team_members set deleted_at = now();
+select pg_temp.must_work('C  after leaving, a person can rejoin',
+  $$insert into team_members (team_id, user_id) values ((select id from teams limit 1), (select id from users where email = 'peer@example.test'))$$);
+
+-- automatic counters
+select pg_temp.expect('C  course enrollment counter counts the fixture enrollment',
+  (select cached_enrollment_count from courses where slug = 'c') = 1);
+insert into enrollments (user_id, course_id) values ((select id from users where email = 'peer@example.test'), (select id from courses where slug = 'c'));
+select pg_temp.expect('C  counter goes up when someone enrolls',
+  (select cached_enrollment_count from courses where slug = 'c') = 2);
+update enrollments set deleted_at = now() where user_id = (select id from users where email = 'peer@example.test');
+select pg_temp.expect('C  counter goes down when an enrollment is soft-deleted',
+  (select cached_enrollment_count from courses where slug = 'c') = 1);
+select pg_temp.expect('C  rating average and count follow the live review (rating 4)',
+  (select cached_rating_avg = 4.00 and cached_rating_count = 1 from courses where slug = 'c'));
+update courses set updated_at = '2001-01-01' where id = (select id from courses where slug = 'c');
+select count(*) as audit_before from audit_logs where table_name = 'courses' \gset
+insert into enrollments (user_id, course_id) values ((select id from users where email = 'peer@example.test'), (select id from courses where slug = 'c'));
+select pg_temp.expect('C  counters do not change the course''s last-updated time',
+  (select updated_at = '2001-01-01' from courses where slug = 'c'));
+select pg_temp.expect('C  counters do not flood the audit log',
+  (select count(*) from audit_logs where table_name = 'courses') = :audit_before);
 
 -- 1 row level security, as a role that is not the owner (what the public API would be)
 create role rls_probe nologin;

@@ -222,7 +222,7 @@ class AssessmentController extends Controller
             'lesson_id' => 'nullable|exists:lessons,id',
             'title' => 'required|string|max:255',
             'description' => 'nullable|string',
-            'type' => 'required|in:quiz,exam,assignment,project',
+            'type' => 'required|in:quiz,exam,assignment,project,peer_assignment,programming',
             'grading_type' => 'required|in:auto,manual,mixed',
             'time_limit_minutes' => 'nullable|integer|min:1',
             'max_attempts' => 'nullable|integer|min:0',
@@ -233,6 +233,9 @@ class AssessmentController extends Controller
             'show_explanations' => 'boolean',
             'available_from' => 'nullable|date',
             'available_until' => 'nullable|date|after:available_from',
+            'is_graded' => 'boolean',
+            'weight' => 'nullable|numeric|min:0|max:100',
+            'due_at' => 'nullable|date',
         ]);
 
         if ($validator->fails()) {
@@ -289,7 +292,7 @@ class AssessmentController extends Controller
         $validator = Validator::make($request->all(), [
             'title' => 'sometimes|string|max:255',
             'description' => 'nullable|string',
-            'type' => 'sometimes|in:quiz,exam,assignment,project',
+            'type' => 'sometimes|in:quiz,exam,assignment,project,peer_assignment,programming',
             'grading_type' => 'sometimes|in:auto,manual,mixed',
             'time_limit_minutes' => 'nullable|integer|min:1',
             'max_attempts' => 'nullable|integer|min:0',
@@ -300,6 +303,9 @@ class AssessmentController extends Controller
             'show_explanations' => 'boolean',
             'available_from' => 'nullable|date',
             'available_until' => 'nullable|date|after:available_from',
+            'is_graded' => 'boolean',
+            'weight' => 'nullable|numeric|min:0|max:100',
+            'due_at' => 'nullable|date',
             'is_published' => 'boolean',
         ]);
 

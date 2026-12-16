@@ -89,6 +89,12 @@ export interface Course {
   allow_reviews: boolean;
   is_featured: boolean;
   published_at: string | null;
+  organization_id?: number | null;
+  language_code?: string;
+  allow_audit?: boolean;
+  cached_rating_avg?: number;
+  cached_rating_count?: number;
+  cached_enrollment_count?: number;
   instructor?: User;
   category?: Category;
   modules?: Module[];
@@ -117,7 +123,7 @@ export interface Lesson {
   module_id: number;
   title: string;
   description: string | null;
-  type: 'video' | 'text' | 'quiz' | 'assignment' | 'live';
+  type: 'video' | 'text' | 'quiz' | 'assignment' | 'live' | 'discussion' | 'lab';
   video_url: string | null;
   video_provider: 'mux' | 'cloudflare' | 'youtube' | 'vimeo' | 'self' | null;
   video_duration_seconds: number;
@@ -140,6 +146,8 @@ export interface Enrollment {
   course_id: number;
   status: 'active' | 'completed' | 'dropped' | 'refunded' | 'expired';
   enrollment_type: 'purchased' | 'subscription' | 'free' | 'gifted' | 'admin';
+  enrollment_mode?: 'audit' | 'verified';
+  final_grade?: number | null;
   price_paid: number;
   currency: string;
   enrolled_at: string;
@@ -176,7 +184,10 @@ export interface Assessment {
   lesson_id: number | null;
   title: string;
   description: string | null;
-  type: 'quiz' | 'exam' | 'assignment' | 'project';
+  type: 'quiz' | 'exam' | 'assignment' | 'project' | 'peer_assignment' | 'programming';
+  is_graded?: boolean;
+  weight?: number;
+  due_at?: string | null;
   grading_type: 'auto' | 'manual' | 'mixed';
   time_limit_minutes: number | null;
   max_attempts: number;

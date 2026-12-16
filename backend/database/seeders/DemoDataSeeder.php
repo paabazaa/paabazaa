@@ -113,5 +113,36 @@ class DemoDataSeeder extends Seeder
         $forum = $add('forums', ['course_id' => $free, 'title' => 'HTML & CSS Q&A', 'type' => 'qna', 'created_by' => $people['instructor'], 'posts_count' => 1]);
         $add('forum_posts', ['forum_id' => $forum, 'user_id' => $people['student'], 'title' => 'Which tag for a heading?', 'content' => 'I am confused about heading levels.', 'type' => 'post']);
         $add('notifications', ['user_id' => $people['student'], 'type' => 'welcome', 'data' => json_encode(['message' => 'Welcome to the platform!'])]);
+
+        // --- Coursera-style structure ---------------------------------------------------------------
+        $org = $add('organizations', ['name' => 'Demo University', 'slug' => 'demo-university', 'type' => 'university', 'country_code' => 'GH', 'is_verified' => true]);
+        DB::table('courses')->whereIn('id', [$free, $paid])->update(['organization_id' => $org]);
+
+        // The database already listed each course's creator as lead instructor; add a co-instructor.
+        $add('course_instructors', ['course_id' => $free, 'user_id' => $people['admin'], 'role' => 'co_instructor', 'sort_order' => 1]);
+
+        foreach (['HTML', 'CSS', 'Python', 'Pandas'] as $i => $skill) {
+            $skills[$skill] = $add('skills', ['name' => $skill, 'slug' => strtolower($skill)]);
+        }
+        $add('course_skills', ['course_id' => $free, 'skill_id' => $skills['HTML'], 'sort_order' => 1]);
+        $add('course_skills', ['course_id' => $free, 'skill_id' => $skills['CSS'], 'sort_order' => 2]);
+        $add('course_skills', ['course_id' => $paid, 'skill_id' => $skills['Python'], 'sort_order' => 1]);
+        $add('course_skills', ['course_id' => $paid, 'skill_id' => $skills['Pandas'], 'sort_order' => 2]);
+
+        $session = $add('course_sessions', ['course_id' => $paid, 'name' => 'January cohort', 'starts_at' => now()->addDays(14), 'ends_at' => now()->addDays(60), 'max_learners' => 100]);
+        DB::table('enrollments')->where('user_id', $people['student'])->where('course_id', $free)->update(['enrollment_mode' => 'audit']);
+        DB::table('enrollments')->where('user_id', $people['student'])->where('course_id', $paid)->update(['enrollment_mode' => 'verified', 'course_session_id' => $session]);
+
+        $add('course_saves', ['user_id' => $people['student'], 'course_id' => $paid]);
+        $add('lesson_notes', ['user_id' => $people['student'], 'lesson_id' => $lessons[0], 'body' => 'Remember: h1 once per page.', 'video_position_seconds' => 42]);
+        $add('financial_aid_applications', [
+            'user_id' => $people['student'], 'course_id' => $paid,
+            'reason' => 'I cannot afford the full fee right now.', 'goals' => 'Get a junior data analyst job.',
+        ]);
+
+        $team = $add('teams', ['name' => 'Demo Co Learners', 'slug' => 'demo-co-learners', 'owner_id' => $people['admin'], 'organization_id' => $org, 'seat_limit' => 10]);
+        $add('team_members', ['team_id' => $team, 'user_id' => $people['admin'], 'role' => 'owner', 'joined_at' => now()]);
+        $add('team_members', ['team_id' => $team, 'user_id' => $people['student'], 'role' => 'member', 'joined_at' => now()]);
+        $add('team_courses', ['team_id' => $team, 'course_id' => $free, 'assigned_by' => $people['admin'], 'due_at' => now()->addDays(30)]);
     }
 }

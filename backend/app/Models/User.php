@@ -173,4 +173,14 @@ class User extends Authenticatable implements MustVerifyEmail
     {
         return $this->isAdmin();
     }
+
+    public function savedCourses(): \Illuminate\Database\Eloquent\Relations\BelongsToMany
+    {
+        return $this->belongsToMany(Course::class, 'course_saves')->withTimestamps();
+    }
+
+    public function teams(): \Illuminate\Database\Eloquent\Relations\BelongsToMany
+    {
+        return $this->belongsToMany(Team::class, 'team_members')->withPivot('role', 'status')->withTimestamps();
+    }
 }

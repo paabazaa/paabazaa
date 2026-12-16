@@ -13,6 +13,9 @@ class Enrollment extends Model
     use HasFactory, SoftDeletes;
 
     protected $fillable = [
+        'enrollment_mode',
+        'course_session_id',
+        'final_grade',
         'user_id',
         'course_id',
         'status',
@@ -32,6 +35,7 @@ class Enrollment extends Model
     protected function casts(): array
     {
         return [
+            'final_grade' => 'decimal:2',
             'price_paid' => 'decimal:2',
             'enrolled_at' => 'datetime',
             'started_at' => 'datetime',
@@ -200,5 +204,10 @@ class Enrollment extends Model
             'issued_at' => now(),
             'status' => 'active',
         ]);
+    }
+
+    public function session(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    {
+        return $this->belongsTo(CourseSession::class, 'course_session_id');
     }
 }

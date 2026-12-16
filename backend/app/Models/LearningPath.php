@@ -21,6 +21,8 @@ class LearningPath extends Model
     }
 
     protected $fillable = [
+        'kind',
+        'organization_id',
         'title',
         'slug',
         'description',
@@ -70,5 +72,10 @@ class LearningPath extends Model
     public function scopeFeatured($query)
     {
         return $query->where('is_featured', true)->where('status', 'published');
+    }
+
+    public function organization(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    {
+        return $this->belongsTo(Organization::class);
     }
 }

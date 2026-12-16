@@ -22,8 +22,8 @@ checks as (
        and not exists (select 1 from pg_index i where i.indrelid = c.conrelid and i.indisvalid
          and (string_to_array(i.indkey::text, ' ')::int2[])[1:cardinality(c.conkey)] = c.conkey))
   union all select 3, 'Search indexes (trigram) exist',
-    case when (select count(*) from pg_indexes where schemaname = 'public' and indexname like '%\_trgm') = 13 then 0 else 1 end,
-    (select count(*) || ' found, 13 expected' from pg_indexes where schemaname = 'public' and indexname like '%\_trgm')
+    case when (select count(*) from pg_indexes where schemaname = 'public' and indexname like '%\_trgm') = 15 then 0 else 1 end,
+    (select count(*) || ' found, 15 expected' from pg_indexes where schemaname = 'public' and indexname like '%\_trgm')
   union all select 4, 'created_at and updated_at on every app table, never empty',
     (select count(*) from app_tables t where
        not exists (select 1 from pg_attribute a where a.attrelid = t.oid and a.attname = 'created_at' and a.attnotnull and not a.attisdropped)
@@ -32,7 +32,7 @@ checks as (
        not exists (select 1 from pg_attribute a where a.attrelid = t.oid and a.attname = 'created_at' and a.attnotnull and not a.attisdropped)
     or not exists (select 1 from pg_attribute a where a.attrelid = t.oid and a.attname = 'updated_at' and a.attnotnull and not a.attisdropped))
   union all select 5, 'Soft deletes (deleted_at) on user-facing tables',
-    (select count(*) from (values ('users'),('user_profiles'),('categories'),('courses'),('modules'),('lessons'),('enrollments'),('lesson_progress'),('assessments'),('questions'),('assessment_attempts'),('certificates'),('learning_paths'),('learning_path_enrollments'),('forums'),('forum_posts'),('payments'),('subscriptions'),('user_subscriptions'),('reviews'),('coupons')) v(t)
+    (select count(*) from (values ('users'),('user_profiles'),('categories'),('courses'),('modules'),('lessons'),('enrollments'),('lesson_progress'),('assessments'),('questions'),('assessment_attempts'),('certificates'),('learning_paths'),('learning_path_enrollments'),('forums'),('forum_posts'),('payments'),('subscriptions'),('user_subscriptions'),('reviews'),('coupons'),('organizations'),('course_sessions'),('peer_reviews'),('lesson_notes'),('financial_aid_applications'),('teams'),('team_members')) v(t)
        where not exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = v.t and column_name = 'deleted_at')),
     'missing deleted_at on listed tables'
   union all select 6, 'Required fields are NOT NULL (users.role_id, name, email, password)',
@@ -49,8 +49,8 @@ checks as (
        and c.table_name not in (select name from framework) and (c.table_name || '.' || c.column_name) not in (select e from exceptions)
        and not exists (select 1 from pg_constraint k join pg_class r on r.oid = k.conrelid join pg_attribute a on a.attrelid = r.oid and a.attnum = any(k.conkey)
                        where k.contype = 'f' and r.relname = c.table_name and a.attname = c.column_name))
-  union all select 13, 'Audit trigger on the 15 important tables, log is append-only',
-    case when (select count(*) from pg_trigger where tgname = 'trg_audit' and not tgisinternal) = 15
+  union all select 13, 'Audit trigger on the 21 important tables, log is append-only',
+    case when (select count(*) from pg_trigger where tgname = 'trg_audit' and not tgisinternal) = 21
           and (select count(*) from pg_trigger where tgname like 'audit_logs_no_%') = 2 then 0 else 1 end,
     (select count(*) || ' audit triggers' from pg_trigger where tgname = 'trg_audit')
 )

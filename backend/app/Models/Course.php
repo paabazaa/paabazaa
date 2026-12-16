@@ -22,6 +22,10 @@ class Course extends Model
     }
 
     protected $fillable = [
+        'organization_id',
+        'language_code',
+        'subtitle_languages',
+        'allow_audit',
         'title',
         'slug',
         'short_description',
@@ -53,6 +57,8 @@ class Course extends Model
     protected function casts(): array
     {
         return [
+            'subtitle_languages' => 'array',
+            'allow_audit' => 'boolean',
             'price' => 'decimal:2',
             'sale_price' => 'decimal:2',
             'sale_ends_at' => 'datetime',
@@ -169,5 +175,26 @@ class Course extends Model
     public function getReviewsCountAttribute(): int
     {
         return $this->reviews()->count();
+    }
+
+    public function organization(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    {
+        return $this->belongsTo(Organization::class);
+    }
+
+    public function sessions(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(CourseSession::class);
+    }
+
+    /** All instructors, with their role (lead, co_instructor, teaching_assistant). */
+    public function instructors(): \Illuminate\Database\Eloquent\Relations\BelongsToMany
+    {
+        return $this->belongsToMany(User::class, 'course_instructors')->withPivot('role', 'sort_order')->withTimestamps();
+    }
+
+    public function skills(): \Illuminate\Database\Eloquent\Relations\BelongsToMany
+    {
+        return $this->belongsToMany(Skill::class, 'course_skills')->withPivot('sort_order')->withTimestamps();
     }
 }
