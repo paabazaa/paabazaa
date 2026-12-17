@@ -51,7 +51,7 @@ class DemoDataSeeder extends Seeder
             'title' => 'Python for Data Science', 'slug' => 'python-for-data-science-demo',
             'short_description' => 'Analyse data with Python', 'description' => 'Pandas, charts and your first model.',
             'instructor_id' => $people['instructor'], 'category_id' => $data, 'level' => 'intermediate', 'status' => 'published',
-            'price_type' => 'paid', 'price' => 49.99, 'duration_minutes' => 120, 'lessons_count' => 1, 'has_certificate' => true,
+            'price_type' => 'free', 'price' => 0, 'duration_minutes' => 120, 'lessons_count' => 1, 'has_certificate' => true,
             'published_at' => now(), 'skills_gained' => json_encode(['Python', 'Pandas']),
         ]);
 
@@ -100,13 +100,9 @@ class DemoDataSeeder extends Seeder
         ]);
         $add('lesson_progress', ['enrollment_id' => $enrollment, 'lesson_id' => $lessons[0], 'is_completed' => true, 'progress_percent' => 100, 'completed_at' => now()]);
 
-        $payment = $add('payments', [
-            'payment_reference' => 'DEMO-0001', 'user_id' => $people['student'], 'course_id' => $paid, 'type' => 'course_purchase',
-            'amount' => 49.99, 'gateway' => 'stripe', 'status' => 'completed', 'paid_at' => now(),
-        ]);
         $add('enrollments', [
-            'user_id' => $people['student'], 'course_id' => $paid, 'status' => 'active', 'enrollment_type' => 'purchased',
-            'price_paid' => 49.99, 'started_at' => now(),
+            'user_id' => $people['student'], 'course_id' => $paid, 'status' => 'active', 'enrollment_type' => 'free',
+            'price_paid' => 0, 'started_at' => now(),
         ]);
         $add('user_subscriptions', ['user_id' => $people['student'], 'subscription_id' => $plan, 'status' => 'trialing', 'trial_ends_at' => now()]);
 

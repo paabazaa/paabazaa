@@ -166,9 +166,6 @@ export default function InstructorDashboardPage() {
     fetchDashboard();
   }, [pagination.current_page, filters]);
 
-  const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(amount);
-  };
 
   const formatNumber = (num: number) => {
     return new Intl.NumberFormat('en-US').format(num);

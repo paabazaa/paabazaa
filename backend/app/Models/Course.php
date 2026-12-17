@@ -197,4 +197,31 @@ class Course extends Model
     {
         return $this->belongsToMany(Skill::class, 'course_skills')->withPivot('sort_order')->withTimestamps();
     }
+
+    /**
+     * Payments are switched off (config/platform.php): every course is saved as free and open, and
+     * no price fields are ever sent to the browser.
+     */
+    protected static function booted(): void
+    {
+        static::saving(function (Course $course) {
+            if (! config('platform.payments_enabled')) {
+                $course->price_type = 'free';
+                $course->price = 0;
+                $course->sale_price = null;
+                $course->sale_ends_at = null;
+            }
+        });
+    }
+
+    public function attributesToArray()
+    {
+        $attributes = parent::attributesToArray();
+        if (! config('platform.payments_enabled')) {
+            unset($attributes['price'], $attributes['sale_price'], $attributes['sale_ends_at'], $attributes['effective_price']);
+            $attributes['price_type'] = 'free';
+        }
+
+        return $attributes;
+    }
 }

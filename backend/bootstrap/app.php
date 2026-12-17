@@ -15,6 +15,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'role' => \App\Http\Middleware\CheckRole::class,
             'audit.actor' => \App\Http\Middleware\SetAuditActor::class,
+            'payments.enabled' => \App\Http\Middleware\PaymentsEnabled::class,
         ]);
         $middleware->api(append: [\App\Http\Middleware\NormalizeEmail::class]);
     })

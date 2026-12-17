@@ -647,7 +647,6 @@ class CourseController extends Controller
                 ? round(($enrollments->where('status', 'completed')->count() / $enrollments->count()) * 100, 2)
                 : 0,
             'average_progress' => $enrollments->avg('overall_progress') ?? 0,
-            'total_revenue' => $enrollments->where('enrollment_type', 'purchased')->sum('price_paid'),
             'average_rating' => $course->reviews_avg_rating ?? 0,
             'reviews_count' => $course->reviews_count ?? 0,
         ];
@@ -687,9 +686,6 @@ class CourseController extends Controller
         $totalCourses = $courses->count();
         $publishedCourses = $courses->where('status', 'published')->count();
         $totalStudents = $courses->sum('enrollments_count');
-        $totalRevenue = $courses->flatMap->enrollments
-            ->where('enrollment_type', 'purchased')
-            ->sum('price_paid');
 
         return response()->json([
             'success' => true,
@@ -698,7 +694,6 @@ class CourseController extends Controller
                 'published_courses' => $publishedCourses,
                 'draft_courses' => $totalCourses - $publishedCourses,
                 'total_students' => $totalStudents,
-                'total_revenue' => $totalRevenue,
             ],
         ]);
     }

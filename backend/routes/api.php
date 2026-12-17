@@ -123,20 +123,20 @@ Route::middleware(['auth:sanctum', 'audit.actor'])->group(function () {
     Route::post('/posts/{post}/solution', [ForumController::class, 'markSolution']);
 
     // Payments
-    Route::post('/payments/checkout', [PaymentController::class, 'checkout']);
-    Route::post('/payments/webhook/stripe', [PaymentController::class, 'stripeWebhook']);
-    Route::post('/payments/webhook/paystack', [PaymentController::class, 'paystackWebhook']);
-    Route::get('/payments/{payment}', [PaymentController::class, 'show']);
-    Route::get('/payments/{payment}/receipt', [PaymentController::class, 'receipt']);
+    Route::post('/payments/checkout', [PaymentController::class, 'checkout'])->middleware('payments.enabled');
+    Route::post('/payments/webhook/stripe', [PaymentController::class, 'stripeWebhook'])->middleware('payments.enabled');
+    Route::post('/payments/webhook/paystack', [PaymentController::class, 'paystackWebhook'])->middleware('payments.enabled');
+    Route::get('/payments/{payment}', [PaymentController::class, 'show'])->middleware('payments.enabled');
+    Route::get('/payments/{payment}/receipt', [PaymentController::class, 'receipt'])->middleware('payments.enabled');
 
     // Subscriptions
-    Route::get('/subscriptions', [SubscriptionController::class, 'index']);
-    Route::post('/subscriptions/{subscription}/subscribe', [SubscriptionController::class, 'subscribe']);
-    Route::post('/subscriptions/{subscription}/cancel', [SubscriptionController::class, 'cancel']);
-    Route::post('/subscriptions/{subscription}/resume', [SubscriptionController::class, 'resume']);
+    Route::get('/subscriptions', [SubscriptionController::class, 'index'])->middleware('payments.enabled');
+    Route::post('/subscriptions/{subscription}/subscribe', [SubscriptionController::class, 'subscribe'])->middleware('payments.enabled');
+    Route::post('/subscriptions/{subscription}/cancel', [SubscriptionController::class, 'cancel'])->middleware('payments.enabled');
+    Route::post('/subscriptions/{subscription}/resume', [SubscriptionController::class, 'resume'])->middleware('payments.enabled');
 
     // Coupons
-    Route::post('/coupons/validate', [PaymentController::class, 'validateCoupon']);
+    Route::post('/coupons/validate', [PaymentController::class, 'validateCoupon'])->middleware('payments.enabled');
 
     // Notifications
     Route::get('/notifications', [UserController::class, 'notifications']);

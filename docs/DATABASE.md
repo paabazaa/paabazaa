@@ -74,3 +74,10 @@ Coursera's real database is not public, so this models Coursera's public product
 | Fast "most popular / top rated" lists | `courses.cached_rating_avg / cached_rating_count / cached_enrollment_count`, kept correct by database triggers (not writable from the app) |
 
 Migrations `2026_12_17_000001` and `000002`. Roll back with `php artisan migrate:rollback --step=2` (after the earlier four: `--step=6`).
+
+## Everything is free for now
+
+All courses are free and open. Prices and payments are switched off by `PAYMENTS_ENABLED` (default false, `backend/config/platform.php`):
+- Courses are always saved as free with price 0 (a model rule), and no price fields are sent by the API.
+- The checkout, subscription and coupon routes answer 403.
+- Migration `2026_12_17_000003` set every existing course to free; old payment records are untouched.

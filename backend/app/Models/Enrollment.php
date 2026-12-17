@@ -210,4 +210,14 @@ class Enrollment extends Model
     {
         return $this->belongsTo(CourseSession::class, 'course_session_id');
     }
+
+    public function attributesToArray()
+    {
+        $attributes = parent::attributesToArray();
+        if (! config('platform.payments_enabled')) {
+            unset($attributes['price_paid']);
+        }
+
+        return $attributes;
+    }
 }

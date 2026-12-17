@@ -46,17 +46,6 @@ interface Course {
   created_at: string;
 }
 
-interface Payment {
-  id: number;
-  payment_reference: string;
-  amount: number;
-  currency: string;
-  status: string;
-  gateway: string;
-  user: { name: string; email: string };
-  course?: { title: string };
-  created_at: string;
-}
 
 export default function AdminDashboardPage() {
   const [stats, setStats] = useState<PlatformStats>({
@@ -72,7 +61,6 @@ export default function AdminDashboardPage() {
   });
   const [users, setUsers] = useState<User[]>([]);
   const [courses, setCourses] = useState<Course[]>([]);
-  const [payments, setPayments] = useState<Payment[]>([]);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<'overview' | 'users' | 'courses' | 'analytics'>('overview');
 
@@ -85,7 +73,7 @@ export default function AdminDashboardPage() {
       }
 
       try {
-        const [statsRes, usersRes, coursesRes, paymentsRes] = await Promise.all([
+        const [statsRes, usersRes, coursesRes] = await Promise.all([
           fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'}/api/admin/analytics/overview`, {
             headers: { Authorization: `Bearer ${token}` },
           }),
@@ -95,22 +83,17 @@ export default function AdminDashboardPage() {
           fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'}/api/admin/courses?page=1&per_page=10`, {
             headers: { Authorization: `Bearer ${token}` },
           }),
-          fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'}/api/admin/payments?page=1&per_page=10`, {
-            headers: { Authorization: `Bearer ${token}` },
-          }),
         ]);
 
-        const [statsData, usersData, coursesData, paymentsData] = await Promise.all([
+        const [statsData, usersData, coursesData] = await Promise.all([
           statsRes.json(),
           usersRes.json(),
           coursesRes.json(),
-          paymentsRes.json(),
         ]);
 
         if (statsData.success) setStats(statsData.data);
         if (usersData.success) setUsers(usersData.data.data);
         if (coursesData.success) setCourses(coursesData.data.data);
-        if (paymentsData.success) setPayments(paymentsData.data.data);
       } catch (error) {
         console.error('Failed to fetch admin dashboard:', error);
         // Mock data
@@ -134,10 +117,6 @@ export default function AdminDashboardPage() {
           { id: 1, title: 'Complete Web Development Bootcamp', slug: 'complete-web-development-bootcamp', status: 'published', price_type: 'paid', price: 89.99, instructor: { name: 'Sarah Johnson' }, category: { name: 'Web Development' }, enrollments_count: 12450, created_at: '2024-01-15T00:00:00Z' },
           { id: 2, title: 'New Course Pending', slug: 'new-course-pending', status: 'pending_review', price_type: 'paid', price: 79.99, instructor: { name: 'New Instructor' }, category: { name: 'Data Science' }, enrollments_count: 0, created_at: '2025-01-10T00:00:00Z' },
         ]);
-        setPayments([
-          { id: 1, payment_reference: 'PAY-ABC123', amount: 49.99, currency: 'USD', status: 'completed', gateway: 'stripe', user: { name: 'Alex M.', email: 'alex@example.com' }, course: { title: 'Complete Web Development Bootcamp' }, created_at: '2025-01-15T10:30:00Z' },
-          { id: 2, payment_reference: 'PAY-DEF456', amount: 59.99, currency: 'USD', status: 'completed', gateway: 'paystack', user: { name: 'Priya S.', email: 'priya@example.com' }, course: { title: 'React Masterclass' }, created_at: '2025-01-14T16:45:00Z' },
-        ]);
       } finally {
         setLoading(false);
       }
@@ -146,9 +125,6 @@ export default function AdminDashboardPage() {
     fetchDashboard();
   }, []);
 
-  const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(amount);
-  };
 
   const formatNumber = (num: number) => {
     return new Intl.NumberFormat('en-US').format(num);
