@@ -311,16 +311,6 @@ export default function HomePage() {
                         </svg>
                       </div>
                     )}
-                    <div className="absolute top-3 right-3 flex gap-2">
-                      {course.sale_price && course.sale_price < course.price && (
-                        <Badge variant="danger" size="sm">
-                          -{Math.round((1 - course.sale_price / course.price) * 100)}%
-                        </Badge>
-                      )}
-                      <Badge variant={course.price_type === 'free' ? 'success' : 'default'} size="sm">
-                        {course.price_type === 'free' ? 'Free' : `$${course.sale_price || course.price}`}
-                      </Badge>
-                    </div>
                   </div>
 
                   <div className="p-5">
@@ -394,7 +384,7 @@ export default function HomePage() {
                 {
                   number: '01',
                   title: 'Choose Your Course',
-                  description: 'Browse 500+ courses across 15+ categories. Filter by level, duration, price, and ratings to find your perfect match.',
+                  description: 'Browse 500+ courses across 15+ categories. Filter by level, duration, and ratings to find your perfect match.',
                   icon: (
                     <svg className="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />

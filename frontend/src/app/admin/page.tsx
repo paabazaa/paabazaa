@@ -597,7 +597,6 @@ export default function AdminDashboardPage() {
                       <th className="pb-3 font-medium">Category</th>
                       <th className="pb-3 font-medium">Status</th>
                       <th className="pb-3 font-medium">Students</th>
-                      <th className="pb-3 font-medium">Price</th>
                       <th className="pb-3 font-medium">Actions</th>
                     </tr>
                   </thead>
@@ -611,9 +610,6 @@ export default function AdminDashboardPage() {
                         <td className="py-4 text-slate-600 dark:text-slate-400">{course.category.name}</td>
                         <td className="py-4">{getStatusBadge(course.status)}</td>
                         <td className="py-4 text-slate-600 dark:text-slate-400">{formatNumber(course.enrollments_count)}</td>
-                        <td className="py-4">
-                          <span className="font-medium text-slate-900 dark:text-slate-50">{formatCurrency(course.price)}</span>
-                        </td>
                         <td className="py-4">
                           <div className="flex items-center gap-2">
                             {course.status === 'pending_review' && (

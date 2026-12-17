@@ -424,11 +424,6 @@ export default function DashboardPage() {
                               </svg>
                             </div>
                           )}
-                          <div className="absolute top-3 right-3">
-                            <Badge variant={enrollment.course.price_type === 'free' ? 'success' : 'default'} size="sm">
-                              {enrollment.course.price_type === 'free' ? 'Free' : 'Paid'}
-                            </Badge>
-                          </div>
                           <div className="absolute bottom-3 left-3 right-3 bg-black/70 px-3 py-2 rounded">
                             <div className="w-full bg-slate-700 rounded-full h-2">
                               <div

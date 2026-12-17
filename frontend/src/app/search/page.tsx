@@ -79,8 +79,6 @@ const SORT_OPTIONS = [
   { value: 'popular', label: 'Most Popular' },
   { value: 'rating', label: 'Highest Rated' },
   { value: 'newest', label: 'Newest' },
-  { value: 'price_low', label: 'Price: Low to High' },
-  { value: 'price_high', label: 'Price: High to Low' },
 ];
 
 const LEVELS = [
@@ -88,12 +86,6 @@ const LEVELS = [
   { value: 'beginner', label: 'Beginner' },
   { value: 'intermediate', label: 'Intermediate' },
   { value: 'advanced', label: 'Advanced' },
-];
-
-const PRICE_TYPES = [
-  { value: '', label: 'All Prices' },
-  { value: 'free', label: 'Free' },
-  { value: 'paid', label: 'Paid' },
 ];
 
 export default function SearchPage() {
@@ -104,14 +96,12 @@ export default function SearchPage() {
   const initialType = searchParams.get('type') || 'all';
   const initialCategory = searchParams.get('category') || '';
   const initialLevel = searchParams.get('level') || '';
-  const initialPriceType = searchParams.get('price_type') || '';
   const initialSort = searchParams.get('sort') || 'relevance';
 
   const [query, setQuery] = useState(initialQuery);
   const [type, setType] = useState(initialType);
   const [category, setCategory] = useState(initialCategory);
   const [level, setLevel] = useState(initialLevel);
-  const [priceType, setPriceType] = useState(initialPriceType);
   const [sort, setSort] = useState(initialSort);
   const [results, setResults] = useState<SearchResults | null>(null);
   const [loading, setLoading] = useState(false);
@@ -134,7 +124,6 @@ export default function SearchPage() {
       params.append('type', type);
       if (category) params.append('category', category);
       if (level) params.append('level', level);
-      if (priceType) params.append('price_type', priceType);
       params.append('sort', sort);
       params.append('limit', '20');
 
@@ -203,7 +192,6 @@ export default function SearchPage() {
     params.set('type', type);
     if (category) params.set('category', category);
     if (level) params.set('level', level);
-    if (priceType) params.set('price_type', priceType);
     params.set('sort', sort);
 
     router.push(`/search?${params.toString()}`);
@@ -228,11 +216,6 @@ export default function SearchPage() {
     const hours = Math.floor(minutes / 60);
     const mins = minutes % 60;
     return hours > 0 ? `${hours}h ${mins}m` : `${mins}m`;
-  };
-
-  const getEffectivePrice = (course: Course) => {
-    if (course.sale_price && course.sale_price < course.price) return course.sale_price;
-    return course.price;
   };
 
   useEffect(() => {
@@ -260,11 +243,10 @@ export default function SearchPage() {
       params.set('type', type);
       if (category) params.set('category', category);
       if (level) params.set('level', level);
-      if (priceType) params.set('price_type', priceType);
       params.set('sort', sort);
       router.replace(`/search?${params.toString()}`, { scroll: false });
     }
-  }, [type, category, level, priceType, sort, router]);
+  }, [type, category, level, sort, router]);
 
   if (!initialQuery && !query) {
     // Show search landing page
@@ -454,13 +436,6 @@ export default function SearchPage() {
               className="w-full sm:w-40"
             />
             <Select
-              value={priceType}
-              onChange={(e) => { setPriceType(e.target.value); handleSearch(); }}
-              options={PRICE_TYPES}
-              placeholder="All Prices"
-              className="w-full sm:w-40"
-            />
-            <Select
               value={sort}
               onChange={(e) => { setSort(e.target.value); handleSearch(); }}
               options={SORT_OPTIONS}
@@ -513,14 +488,6 @@ export default function SearchPage() {
                             </svg>
                           </div>
                         )}
-                        <div className="absolute top-3 right-3 flex gap-2">
-                          {course.sale_price && course.sale_price < course.price && (
-                            <Badge variant="danger" size="sm">-{Math.round((1 - course.sale_price / course.price) * 100)}%</Badge>
-                          )}
-                          <Badge variant={course.price_type === 'free' ? 'success' : 'default'} size="sm">
-                            {course.price_type === 'free' ? 'Free' : `$${getEffectivePrice(course)}`}
-                          </Badge>
-                        </div>
                       </div>
                     </Link>
                     <div className="p-5">

@@ -27,7 +27,7 @@ export default function CreateCoursePage() {
     setBusy(true);
     setError('');
     try {
-      const res = await api.post<Course>('/instructor/courses', { ...form, price: form.price_type === 'paid' ? form.price : null });
+      const res = await api.post<Course>('/instructor/courses', { ...form, price_type: 'free', price: null });
       router.push(`/instructor/courses/${res.data.id}`);
     } catch (err) {
       setError((err as Error).message);
@@ -56,16 +56,6 @@ export default function CreateCoursePage() {
             <option value="advanced">Advanced</option>
           </select>
         </label>
-        <label className="block text-sm font-medium">Pricing
-          <select className={field} value={form.price_type} onChange={set('price_type')}>
-            <option value="free">Free</option>
-            <option value="paid">Paid</option>
-            <option value="subscription">Subscription</option>
-          </select>
-        </label>
-        {form.price_type === 'paid' && (
-          <Input label="Price" type="number" min="0" step="0.01" required value={form.price} onChange={set('price')} />
-        )}
         {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
         <Button type="submit" isLoading={busy}>Create course</Button>
       </form>

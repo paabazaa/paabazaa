@@ -54,18 +54,10 @@ const LEVELS = [
   { value: 'advanced', label: 'Advanced' },
 ];
 
-const PRICE_TYPES = [
-  { value: '', label: 'All Prices' },
-  { value: 'free', label: 'Free' },
-  { value: 'paid', label: 'Paid' },
-];
-
 const SORT_OPTIONS = [
   { value: 'latest', label: 'Latest' },
   { value: 'popular', label: 'Most Popular' },
   { value: 'rating', label: 'Highest Rated' },
-  { value: 'price_low', label: 'Price: Low to High' },
-  { value: 'price_high', label: 'Price: High to Low' },
   { value: 'duration', label: 'Shortest Duration' },
 ];
 
@@ -165,17 +157,6 @@ export default function CoursesPage() {
     return hours > 0 ? `${hours}h ${mins}m` : `${mins}m`;
   };
 
-  const getEffectivePrice = (course: Course) => {
-    if (course.sale_price && course.sale_ends_at && new Date(course.sale_ends_at) > new Date()) {
-      return course.sale_price;
-    }
-    return course.price;
-  };
-
-  const isOnSale = (course: Course) => {
-    return course.sale_price && course.sale_ends_at && new Date(course.sale_ends_at) > new Date() && course.sale_price < course.price;
-  };
-
   const handleFilterChange = (key: string, value: string) => {
     setFilters(prev => ({ ...prev, [key]: value, page: 1 }));
     setPagination(prev => ({ ...prev, current_page: 1 }));
@@ -240,18 +221,6 @@ export default function CoursesPage() {
                       placeholder="All Levels"
                     />
                   </div>
-
-                  {/* Price Filter */}
-                  <div>
-                    <h3 className="font-semibold text-slate-900 dark:text-slate-50 mb-3">Price</h3>
-                    <Select
-                      value={filters.price_type}
-                      onChange={(e) => handleFilterChange('price_type', e.target.value)}
-                      options={PRICE_TYPES}
-                      placeholder="All Prices"
-                    />
-                  </div>
-
                   {/* Sort */}
                   <div>
                     <h3 className="font-semibold text-slate-900 dark:text-slate-50 mb-3">Sort By</h3>
@@ -347,16 +316,6 @@ export default function CoursesPage() {
                                   </svg>
                                 </div>
                               )}
-                              <div className="absolute top-3 right-3 flex gap-2">
-                                {isOnSale(course) && (
-                                  <Badge variant="danger" size="sm">
-                                    -{Math.round((1 - (course.sale_price || 0) / course.price) * 100)}%
-                                  </Badge>
-                                )}
-                                <Badge variant={course.price_type === 'free' ? 'success' : 'default'} size="sm">
-                                  {course.price_type === 'free' ? 'Free' : `$${getEffectivePrice(course)}`}
-                                </Badge>
-                              </div>
                               {course.is_featured && (
                                 <div className="absolute top-3 left-3">
                                   <Badge variant="warning" size="sm">Featured</Badge>

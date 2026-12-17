@@ -210,17 +210,6 @@ export default function CourseDetailPage({ params }: { params: Promise<{ slug: s
     }, 0);
   };
 
-  const getEffectivePrice = () => {
-    if (course.sale_price && course.sale_ends_at && new Date(course.sale_ends_at) > new Date()) {
-      return course.sale_price;
-    }
-    return course.price;
-  };
-
-  const isOnSale = () => {
-    return course.sale_price && course.sale_ends_at && new Date(course.sale_ends_at) > new Date() && course.sale_price < course.price;
-  };
-
   return (
     <div className="flex min-h-screen flex-col">
       <Header />
@@ -248,11 +237,6 @@ export default function CourseDetailPage({ params }: { params: Promise<{ slug: s
                         <path d="M8 5v14l11-7z" />
                       </svg>
                     </button>
-                  )}
-                  {isOnSale() && (
-                    <div className="absolute top-3 left-3">
-                      <Badge variant="danger">-{Math.round((1 - (course.sale_price || 0) / course.price) * 100)}%</Badge>
-                    </div>
                   )}
                 </div>
               </div>
@@ -307,24 +291,10 @@ export default function CourseDetailPage({ params }: { params: Promise<{ slug: s
                   </div>
                 </div>
 
-                {/* Price & Enroll Button */}
-                <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pt-6 border-t border-slate-200 dark:border-slate-700">
-                  <div className="flex items-baseline gap-3">
-                    {isOnSale() && (
-                      <span className="text-xl font-bold text-slate-900 dark:text-slate-50">${getEffectivePrice().toFixed(2)}</span>
-                    )}
-                    <span className={`text-3xl font-bold ${course.price_type === 'free' ? 'text-green-600' : 'text-slate-900 dark:text-slate-50'}`}>
-                      {course.price_type === 'free' ? 'Free' : `$${getEffectivePrice().toFixed(2)}`}
-                    </span>
-                    {isOnSale() && (
-                      <span className="text-sm text-slate-500 dark:text-slate-400 line-through">${course.price.toFixed(2)}</span>
-                    )}
-                    {course.price_type === 'subscription' && (
-                      <span className="text-sm text-primary-600 dark:text-primary-400">Included with subscription</span>
-                    )}
-                  </div>
+                {/* Enroll Button */}
+                <div className="flex flex-col sm:flex-row items-start sm:items-center justify-end gap-4 pt-6 border-t border-slate-200 dark:border-slate-700">
                   <Button size="lg" className="w-full sm:w-auto" onClick={() => alert('Enrollment flow would open here')}>
-                    {course.price_type === 'free' ? 'Enroll for Free' : 'Buy Now'}
+                    Enroll Now
                   </Button>
                 </div>
               </div>

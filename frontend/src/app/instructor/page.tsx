@@ -487,8 +487,6 @@ export default function InstructorDashboardPage() {
                             <span>{Math.floor(course.duration_minutes / 60)}h {course.duration_minutes % 60}m</span>
                             <span>·</span>
                             <span>{formatNumber(course.enrollments_count)} students</span>
-                            <span>·</span>
-                            <span>{formatCurrency(course.price)}</span>
                           </div>
                         </div>
                         <div className="flex items-center gap-2 sm:ml-auto">
