@@ -74,7 +74,7 @@ export default function AdminDashboardPage() {
   const [courses, setCourses] = useState<Course[]>([]);
   const [payments, setPayments] = useState<Payment[]>([]);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<'overview' | 'users' | 'courses' | 'payments' | 'analytics'>('overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'users' | 'courses' | 'analytics'>('overview');
 
   useEffect(() => {
     const fetchDashboard = async () => {
@@ -239,11 +239,6 @@ export default function AdminDashboardPage() {
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
                   </svg>
                 )},
-                { id: 'payments', label: 'Payments', icon: (
-                  <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                  </svg>
-                )},
                 { id: 'analytics', label: 'Analytics', icon: (
                   <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
@@ -270,7 +265,7 @@ export default function AdminDashboardPage() {
           {activeTab === 'overview' && (
             <div>
               {/* Stats Cards */}
-              <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4 mb-8">
+              <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3 mb-8">
                 <Card className="p-5">
                   <div className="flex items-center gap-4">
                     <div className="h-12 w-12 rounded-xl bg-primary-100 flex items-center justify-center text-primary-600 dark:bg-primary-900/30 dark:text-primary-400">
@@ -309,20 +304,6 @@ export default function AdminDashboardPage() {
                     <div>
                       <p className="text-2xl font-bold text-slate-900 dark:text-slate-50">{formatNumber(stats.published_courses)}</p>
                       <p className="text-sm text-slate-500 dark:text-slate-400">Published Courses</p>
-                    </div>
-                  </div>
-                </Card>
-
-                <Card className="p-5">
-                  <div className="flex items-center gap-4">
-                    <div className="h-12 w-12 rounded-xl bg-yellow-100 flex items-center justify-center text-yellow-600 dark:bg-yellow-900/30 dark:text-yellow-400">
-                      <svg className="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                      </svg>
-                    </div>
-                    <div>
-                      <p className="text-2xl font-bold text-slate-900 dark:text-slate-50">{formatCurrency(stats.total_revenue)}</p>
-                      <p className="text-sm text-slate-500 dark:text-slate-400">Total Revenue</p>
                     </div>
                   </div>
                 </Card>
@@ -389,24 +370,6 @@ export default function AdminDashboardPage() {
 
               {/* Charts */}
               <div className="grid gap-6 lg:grid-cols-2 mb-8">
-                <Card>
-                  <CardHeader>
-                    <CardTitle>Monthly Revenue</CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    <div className="h-64 flex items-end gap-2">
-                      {Object.entries(stats.monthly_revenue).map(([month, revenue]) => (
-                        <div key={month} className="flex-1 flex flex-col items-center">
-                          <div
-                            className="w-full bg-primary-500 rounded-t transition-all duration-300 hover:bg-primary-600"
-                            style={{ height: `${(revenue / Math.max(...Object.values(stats.monthly_revenue))) * 100}%` }}
-                          />
-                          <span className="text-xs text-slate-500 dark:text-slate-400 mt-2">{month}</span>
-                        </div>
-                      ))}
-                    </div>
-                  </CardContent>
-                </Card>
 
                 <Card>
                   <CardHeader>
@@ -629,84 +592,11 @@ export default function AdminDashboardPage() {
             </div>
           )}
 
-          {/* Payments Tab */}
-          {activeTab === 'payments' && (
-            <div>
-              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
-                <h2 className="heading-3 text-slate-900 dark:text-slate-50">Payment Management</h2>
-                <div className="flex gap-2">
-                  <Input placeholder="Search payments..." className="w-64" />
-                  <Select
-                    options={[
-                      { value: '', label: 'All Status' },
-                      { value: 'completed', label: 'Completed' },
-                      { value: 'pending', label: 'Pending' },
-                      { value: 'failed', label: 'Failed' },
-                      { value: 'refunded', label: 'Refunded' },
-                    ]}
-                    placeholder="All Status"
-                    className="w-40"
-                  />
-                </div>
-              </div>
-
-              <div className="overflow-x-auto">
-                <table className="w-full">
-                  <thead>
-                    <tr className="text-left text-sm text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-700">
-                      <th className="pb-3 font-medium">Reference</th>
-                      <th className="pb-3 font-medium">User</th>
-                      <th className="pb-3 font-medium">Course</th>
-                      <th className="pb-3 font-medium">Amount</th>
-                      <th className="pb-3 font-medium">Gateway</th>
-                      <th className="pb-3 font-medium">Status</th>
-                      <th className="pb-3 font-medium">Date</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-200 dark:divide-slate-700">
-                    {payments.map((payment) => (
-                      <tr key={payment.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/50">
-                        <td className="py-4 font-mono text-sm">{payment.payment_reference}</td>
-                        <td className="py-4">
-                          <p className="font-medium text-slate-900 dark:text-slate-50">{payment.user.name}</p>
-                          <p className="text-sm text-slate-500 dark:text-slate-400">{payment.user.email}</p>
-                        </td>
-                        <td className="py-4 text-slate-600 dark:text-slate-400">{payment.course?.title || 'N/A'}</td>
-                        <td className="py-4 font-medium text-slate-900 dark:text-slate-50">{formatCurrency(payment.amount)}</td>
-                        <td className="py-4 text-slate-600 dark:text-slate-400 capitalize">{payment.gateway}</td>
-                        <td className="py-4">{getStatusBadge(payment.status, 'payment')}</td>
-                        <td className="py-4 text-slate-600 dark:text-slate-400">{formatDate(payment.created_at)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          )}
-
           {/* Analytics Tab */}
           {activeTab === 'analytics' && (
             <div>
               <h2 className="heading-3 mb-6 text-slate-900 dark:text-slate-50">Platform Analytics</h2>
               <div className="grid gap-6 lg:grid-cols-2 mb-8">
-                <Card>
-                  <CardHeader>
-                    <CardTitle>Monthly Revenue</CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    <div className="h-64 flex items-end gap-2">
-                      {Object.entries(stats.monthly_revenue).map(([month, revenue]) => (
-                        <div key={month} className="flex-1 flex flex-col items-center">
-                          <div
-                            className="w-full bg-primary-500 rounded-t transition-all duration-300 hover:bg-primary-600"
-                            style={{ height: `${(revenue / Math.max(...Object.values(stats.monthly_revenue))) * 100}%` }}
-                          />
-                          <span className="text-xs text-slate-500 dark:text-slate-400 mt-2">{month}</span>
-                        </div>
-                      ))}
-                    </div>
-                  </CardContent>
-                </Card>
 
                 <Card>
                   <CardHeader>
@@ -728,7 +618,7 @@ export default function AdminDashboardPage() {
                 </Card>
               </div>
 
-              <div className="grid gap-6 lg:grid-cols-4">
+              <div className="grid gap-6 lg:grid-cols-3">
                 <Card className="p-5">
                   <p className="text-sm text-slate-500 dark:text-slate-400">Total Users</p>
                   <p className="text-3xl font-bold text-slate-900 dark:text-slate-50">{formatNumber(stats.total_users)}</p>
@@ -740,10 +630,6 @@ export default function AdminDashboardPage() {
                 <Card className="p-5">
                   <p className="text-sm text-slate-500 dark:text-slate-400">Published Courses</p>
                   <p className="text-3xl font-bold text-slate-900 dark:text-slate-50">{formatNumber(stats.published_courses)}</p>
-                </Card>
-                <Card className="p-5">
-                  <p className="text-sm text-slate-500 dark:text-slate-400">Total Revenue</p>
-                  <p className="text-3xl font-bold text-slate-900 dark:text-slate-50">{formatCurrency(stats.total_revenue)}</p>
                 </Card>
               </div>
             </div>

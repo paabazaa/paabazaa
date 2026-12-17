@@ -263,7 +263,7 @@ export default function InstructorDashboardPage() {
           {activeTab === 'overview' && (
             <div>
               {/* Stats Cards */}
-              <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4 mb-8">
+              <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3 mb-8">
                 <Card className="p-5">
                   <div className="flex items-center gap-4">
                     <div className="h-12 w-12 rounded-xl bg-primary-100 flex items-center justify-center text-primary-600 dark:bg-primary-900/30 dark:text-primary-400">
@@ -302,20 +302,6 @@ export default function InstructorDashboardPage() {
                     <div>
                       <p className="text-2xl font-bold text-slate-900 dark:text-slate-50">{formatNumber(stats.total_students)}</p>
                       <p className="text-sm text-slate-500 dark:text-slate-400">Total Students</p>
-                    </div>
-                  </div>
-                </Card>
-
-                <Card className="p-5">
-                  <div className="flex items-center gap-4">
-                    <div className="h-12 w-12 rounded-xl bg-yellow-100 flex items-center justify-center text-yellow-600 dark:bg-yellow-900/30 dark:text-yellow-400">
-                      <svg className="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                      </svg>
-                    </div>
-                    <div>
-                      <p className="text-2xl font-bold text-slate-900 dark:text-slate-50">{formatCurrency(stats.total_revenue)}</p>
-                      <p className="text-sm text-slate-500 dark:text-slate-400">Total Revenue</p>
                     </div>
                   </div>
                 </Card>
@@ -586,25 +572,6 @@ export default function InstructorDashboardPage() {
                     </div>
                   </CardContent>
                 </Card>
-
-                <Card>
-                  <CardHeader>
-                    <CardTitle>Monthly Revenue</CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    <div className="h-64 flex items-end gap-2">
-                      {Object.entries(stats.monthly_revenue).map(([month, revenue]) => (
-                        <div key={month} className="flex-1 flex flex-col items-center">
-                          <div
-                            className="w-full bg-green-500 rounded-t transition-all duration-300 hover:bg-green-600"
-                            style={{ height: `${(revenue / Math.max(...Object.values(stats.monthly_revenue))) * 100}%` }}
-                          />
-                          <span className="text-xs text-slate-500 dark:text-slate-400 mt-2">{month}</span>
-                        </div>
-                      ))}
-                    </div>
-                  </CardContent>
-                </Card>
               </div>
 
               <div className="grid gap-6 lg:grid-cols-2">
@@ -621,10 +588,6 @@ export default function InstructorDashboardPage() {
                             <p className="text-sm text-slate-500 dark:text-slate-400">{formatNumber(course.enrollments_count)} students</p>
                           </div>
                           <div className="flex items-center gap-4 text-right">
-                            <div>
-                              <p className="text-lg font-bold text-slate-900 dark:text-slate-50">{formatCurrency(course.price * course.enrollments_count)}</p>
-                              <p className="text-sm text-slate-500 dark:text-slate-400">Revenue</p>
-                            </div>
                             <div>
                               <p className="text-lg font-bold text-yellow-600 dark:text-yellow-400">{course.reviews_avg_rating?.toFixed(1) || '—'}</p>
                               <p className="text-sm text-slate-500 dark:text-slate-400">Rating</p>
@@ -653,10 +616,6 @@ export default function InstructorDashboardPage() {
                       <div className="p-4 bg-blue-50 dark:bg-blue-900/20 rounded-lg">
                         <p className="text-sm text-blue-700 dark:text-blue-300">Total Students</p>
                         <p className="text-3xl font-bold text-slate-900 dark:text-slate-50">{formatNumber(stats.total_students)}</p>
-                      </div>
-                      <div className="p-4 bg-yellow-50 dark:bg-yellow-900/20 rounded-lg">
-                        <p className="text-sm text-yellow-700 dark:text-yellow-300">Total Revenue</p>
-                        <p className="text-3xl font-bold text-slate-900 dark:text-slate-50">{formatCurrency(stats.total_revenue)}</p>
                       </div>
                     </div>
                   </CardContent>
