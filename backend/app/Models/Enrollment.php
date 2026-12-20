@@ -239,6 +239,8 @@ class Enrollment extends Model
      */
     public function completeIfEligible(): void
     {
+        $this->issueCompletionCertificate();
+
         if (!$this->requirementsMet()) {
             return;
         }
@@ -318,6 +320,97 @@ class Enrollment extends Model
         );
 
         return $certificate;
+    }
+
+    /** All required lessons are done and every graded assessment has been marked at least once. */
+    public function courseWorkFinished(): bool
+    {
+        $lessonIds = $this->requiredLessonIds();
+        $lessonsDone = $this->lessonProgress()->where('is_completed', true)->whereIn('lesson_id', $lessonIds)->count();
+        if ($lessonsDone < count($lessonIds)) {
+            return false;
+        }
+
+        $assessments = $this->course->assessments()->where('is_published', true)->get();
+        if (count($lessonIds) === 0 && $assessments->isEmpty()) {
+            return false;
+        }
+
+        foreach ($assessments as $assessment) {
+            $marked = $this->assessmentAttempts()
+                ->where('assessment_id', $assessment->id)
+                ->whereIn('status', ['passed', 'failed'])
+                ->count();
+            if ($marked === 0) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * The first certificate. Issued once all the work is finished, whether or not the learner passed, and
+     * refreshed with their best scores every time this runs. Returns null until the work is finished.
+     */
+    public function issueCompletionCertificate(): ?CompletionCertificate
+    {
+        if (!$this->courseWorkFinished()) {
+            return null;
+        }
+
+        $breakdown = [];
+        $raw = 0.0;
+        $max = 0.0;
+        foreach ($this->course->assessments()->where('is_published', true)->where('is_graded', true)->get() as $assessment) {
+            $best = $this->assessmentAttempts()
+                ->where('assessment_id', $assessment->id)
+                ->whereIn('status', ['passed', 'failed'])
+                ->orderByDesc('percentage')
+                ->first();
+            $score = (float) ($best->score ?? 0);
+            $outOf = (float) ($best->max_score ?? 0);
+            $raw += $score;
+            $max += $outOf;
+            $breakdown[] = [
+                'title' => $assessment->title,
+                'type' => $assessment->type,
+                'score' => $score,
+                'max_score' => $outOf,
+                'percentage' => (float) ($best->percentage ?? 0),
+                'weight' => (float) $assessment->weight,
+            ];
+        }
+
+        $grade = $this->calculateFinalGrade();
+        $details = [
+            'student_name' => $this->user->name,
+            'course_title' => $this->course->title,
+            'raw_score' => $raw,
+            'max_score' => $max,
+            'final_grade' => $grade,
+            'grade_band' => $this->gradeBand($grade),
+            'breakdown' => $breakdown,
+        ];
+
+        $existing = CompletionCertificate::where('user_id', $this->user_id)->where('course_id', $this->course_id)->first();
+        if ($existing) {
+            $existing->update($details);
+
+            return $existing;
+        }
+
+        try {
+            return CompletionCertificate::create($details + [
+                'certificate_number' => CompletionCertificate::generateNumber(),
+                'user_id' => $this->user_id,
+                'course_id' => $this->course_id,
+                'enrollment_id' => $this->id,
+                'issued_at' => now(),
+            ]);
+        } catch (\Illuminate\Database\UniqueConstraintViolationException $e) {
+            return CompletionCertificate::where('user_id', $this->user_id)->where('course_id', $this->course_id)->first();
+        }
     }
 
     public function session(): \Illuminate\Database\Eloquent\Relations\BelongsTo

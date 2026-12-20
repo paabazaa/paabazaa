@@ -23,6 +23,24 @@ class CertificateController extends Controller
         ]);
     }
 
+    /** The learner's Certificates of Completion (raw score and grade): the first of their two certificates. */
+    public function completionIndex(Request $request): JsonResponse
+    {
+        return response()->json([
+            'success' => true,
+            'data' => $request->user()->completionCertificates()->with('course:id,title,slug')->latest()->get(),
+        ]);
+    }
+
+    public function completionShow(\App\Models\CompletionCertificate $completionCertificate): JsonResponse
+    {
+        if ($completionCertificate->user_id !== Auth::id() && !Auth::user()->isAdmin()) {
+            return response()->json(['success' => false, 'message' => 'Unauthorized'], 403);
+        }
+
+        return response()->json(['success' => true, 'data' => $completionCertificate->load('course:id,title,slug')]);
+    }
+
     public function show(Certificate $certificate): JsonResponse
     {
         if ($certificate->user_id !== Auth::id() && !Auth::user()->isAdmin()) {

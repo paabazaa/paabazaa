@@ -191,6 +191,16 @@ select pg_temp.must_fail('G  a certificate grade above 100 is refused',
 select pg_temp.must_fail('G  an unknown grade band is refused',
   $$update certificates set grade_band = 'gold' where certificate_number = 'CERT-GRADETEST01'$$);
 
+insert into completion_certificates (certificate_number, user_id, course_id, enrollment_id, student_name, course_title, raw_score, max_score, final_grade, grade_band, issued_at) select 'COMP-TEST00000001', e.user_id, e.course_id, e.id, 'Ada', 'C', 172, 200, 86, 'pass', now() from enrollments e join users u on u.id = e.user_id join courses c on c.id = e.course_id where u.email = 'ada@example.test' and c.slug = 'c' limit 1;
+select pg_temp.must_fail('H  only one completion certificate per learner per course',
+  $$insert into completion_certificates (certificate_number, user_id, course_id, enrollment_id, student_name, course_title, issued_at) select 'COMP-TEST00000002', user_id, course_id, enrollment_id, 'Ada', 'C', now() from completion_certificates where certificate_number = 'COMP-TEST00000001'$$);
+select pg_temp.must_fail('H  raw score above the maximum is refused',
+  $$update completion_certificates set raw_score = 201 where certificate_number = 'COMP-TEST00000001'$$);
+select pg_temp.must_fail('H  unknown completion grade band is refused',
+  $$update completion_certificates set grade_band = 'gold' where certificate_number = 'COMP-TEST00000001'$$);
+select pg_temp.must_fail('H  a completion grade above 100 is refused',
+  $$update completion_certificates set final_grade = 101 where certificate_number = 'COMP-TEST00000001'$$);
+
 select outcome from results order by n;
 select case when count(*) filter (where outcome like 'FAIL%') = 0 then 'ALL ' || count(*) || ' BEHAVIOUR CHECKS PASSED'
             else count(*) filter (where outcome like 'FAIL%') || ' FAILED' end as summary from results;

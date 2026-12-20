@@ -132,5 +132,5 @@ jobs:
       - name: Migrations roll back and re-apply
         working-directory: backend
         run: |
-          php artisan migrate:rollback --step=9 --force
+          php artisan migrate:rollback --step=10 --force
           php artisan migrate --force

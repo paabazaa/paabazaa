@@ -102,3 +102,12 @@ A certificate needs all of: every required lesson done, every required quiz, exa
 | below 70% | Not passed |
 
 The grade and band (`distinction`, `pass`, `conditional_pass`) are saved on the enrollment and the certificate (`certificates.final_grade`, `grade_band`) but are not printed on the certificate. Migration `2026_12_21_000001`; new assessments default to an 80% pass mark (existing ones keep theirs).
+
+## Two certificates per learner
+
+Every learner can receive two certificates for a course:
+
+1. **Certificate of Completion** (`completion_certificates`, number `COMP-…`): shows the **raw score** (points earned out of points available), the **overall grade %** and the result (`distinction`, `pass`, `conditional`, `not_passed`), plus a per-assessment breakdown. It is issued as soon as all required lessons are done and every published assessment has been marked at least once, whether or not the learner passed. It is refreshed with their best scores each time `Enrollment::completeIfEligible()` runs. One per learner per course (partial unique index).
+2. **Certificate** (`certificates`, number `CERT-…`): the existing "satisfied" certificate, issued only when every requirement and the overall passing grade are met. Unchanged.
+
+API: `GET /api/completion-certificates` and `GET /api/completion-certificates/{id}` (owner or admin only).

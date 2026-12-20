@@ -102,6 +102,8 @@ Route::middleware(['auth:sanctum', 'audit.actor'])->group(function () {
     Route::post('/assessment-attempts/{attempt}/peer-reviews', [\App\Http\Controllers\Api\PeerReviewController::class, 'store']);
 
     // Certificates
+    Route::get('/completion-certificates', [CertificateController::class, 'completionIndex']);
+    Route::get('/completion-certificates/{completionCertificate}', [CertificateController::class, 'completionShow']);
     Route::get('/certificates', [CertificateController::class, 'index']);
     Route::get('/certificates/{certificate}', [CertificateController::class, 'show']);
     Route::get('/certificates/{certificate}/download', [CertificateController::class, 'download']);

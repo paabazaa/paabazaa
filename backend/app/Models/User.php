@@ -83,6 +83,11 @@ class User extends Authenticatable implements MustVerifyEmail
         return $this->hasMany(AssessmentAttempt::class);
     }
 
+    public function completionCertificates()
+    {
+        return $this->hasMany(CompletionCertificate::class);
+    }
+
     public function certificates()
     {
         return $this->hasMany(Certificate::class);
