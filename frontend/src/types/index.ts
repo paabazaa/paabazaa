@@ -35,6 +35,7 @@ export interface User {
   id: number;
   name: string;
   email: string;
+  student_number?: string;
   email_verified_at: string | null;
   role_id: number;
   is_active: boolean;
@@ -251,6 +252,7 @@ export interface Certificate {
   course_id: number;
   enrollment_id: number;
   student_name: string;
+  student_number?: string | null;
   course_title: string;
   instructor_name: string | null;
   issued_at: string;

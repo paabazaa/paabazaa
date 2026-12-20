@@ -183,4 +183,19 @@ class User extends Authenticatable implements MustVerifyEmail
     {
         return $this->belongsToMany(Team::class, 'team_members')->withPivot('role', 'status')->withTimestamps();
     }
+
+    /**
+     * Every student has a permanent ID (STU-000042). PostgreSQL sets it automatically; this covers other
+     * databases (such as the SQLite used in tests).
+     */
+    protected static function booted(): void
+    {
+        static::created(function (User $user) {
+            if (empty($user->student_number)) {
+                $number = 'STU-' . str_pad((string) $user->id, 6, '0', STR_PAD_LEFT);
+                static::withoutEvents(fn () => $user->newQuery()->whereKey($user->id)->update(['student_number' => $number]));
+                $user->setAttribute('student_number', $number);
+            }
+        });
+    }
 }

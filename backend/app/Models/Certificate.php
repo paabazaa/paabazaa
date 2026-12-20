@@ -18,6 +18,7 @@ class Certificate extends Model
         'course_id',
         'enrollment_id',
         'student_name',
+        'student_number',
         'course_title',
         'instructor_name',
         'issued_at',
@@ -110,6 +111,7 @@ class Certificate extends Model
         return [
             'certificate_number' => $this->certificate_number,
             'student_name' => $this->student_name,
+            'student_number' => $this->student_number,
             'course_title' => $this->course_title,
             'instructor_name' => $this->instructor_name,
             'issued_at' => $this->issued_at->format('F j, Y'),

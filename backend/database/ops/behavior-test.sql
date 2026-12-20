@@ -163,6 +163,19 @@ select pg_temp.expect('1  outside role sees zero users although they exist',
   current_setting('t.visible') = '0' and (select count(*) from users) > 0);
 select pg_temp.expect('1  outside role cannot insert a user', current_setting('t.insert') = 'refused');
 
+-- ---------------------------------------------------------------------------------------------------
+-- Student ID
+-- ---------------------------------------------------------------------------------------------------
+select pg_temp.expect('S  every user has a student ID like STU-000042',
+  not exists (select 1 from users where student_number is null or student_number !~ '^STU-[0-9]{6,}$'));
+select pg_temp.expect('S  a new user gets a student ID automatically',
+  (select student_number from users where email = 'ada@example.test') = 'STU-' || lpad((select id::text from users where email = 'ada@example.test'), 6, '0'));
+select pg_temp.must_fail('S  a student ID cannot be changed',
+  $$update users set student_number = 'STU-999999' where email = 'ada@example.test'$$);
+select pg_temp.must_fail('S  two users cannot share a student ID',
+  $$insert into users (name, email, password, role_id, student_number) values ('Dup', 'dup-id@example.test', 'x', (select id from roles where name = 'student'), (select student_number from users where email = 'ada@example.test'))$$);
+
+
 select outcome from results order by n;
 select case when count(*) filter (where outcome like 'FAIL%') = 0 then 'ALL ' || count(*) || ' BEHAVIOUR CHECKS PASSED'
             else count(*) filter (where outcome like 'FAIL%') || ' FAILED' end as summary from results;
