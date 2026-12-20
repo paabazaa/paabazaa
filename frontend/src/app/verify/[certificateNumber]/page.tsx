@@ -1,5 +1,6 @@
 'use client';
 
+import { QrCode } from '@/components/QrCode';
 import { useState, useEffect } from 'react';
 import { useParams } from 'next/navigation';
 import { Header } from '@/components/layout/Header';
@@ -242,6 +243,16 @@ export default function CertificateVerificationPage() {
                         <p className="font-mono text-xs text-primary-600 dark:text-primary-400 truncate max-w-[120px]">{cert.verification_url}</p>
                       </div>
                     </div>
+                  </div>
+
+                  {/* Scan-to-verify QR code */}
+                  <div className="absolute bottom-10 right-10 z-10 text-center">
+                    <QrCode
+                      value={`${typeof window !== 'undefined' ? window.location.origin : ''}/verify/${encodeURIComponent(cert.certificate_number)}`}
+                      size={72}
+                      label={`QR code to verify certificate ${cert.certificate_number}`}
+                    />
+                    <p className="mt-0.5 text-[10px] text-slate-500">Scan to verify</p>
                   </div>
 
                   {/* Decorative corners */}
