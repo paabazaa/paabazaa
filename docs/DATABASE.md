@@ -84,4 +84,4 @@ All courses are free and open. Prices and payments are switched off by `PAYMENTS
 
 ## Student ID
 
-Every user has a permanent, unique student ID such as `STU-000042` (`users.student_number`), set automatically by the database when the account is created and never changeable. It is copied onto each certificate when issued (`certificates.student_number`) and shown on the certificate and the verify page. Migration `2026_12_20_000001`.
+Everyone who registers gets a permanent, unique student ID such as `STU-000042` (`users.student_number`), set automatically by the database when the account is created and never changeable. It is returned by the register and `/auth/me` endpoints and shown on the student's dashboard. It is deliberately not part of the certificate. Migration `2026_12_20_000001`.

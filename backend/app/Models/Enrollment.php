@@ -199,7 +199,6 @@ class Enrollment extends Model
             'course_id' => $this->course_id,
             'enrollment_id' => $this->id,
             'student_name' => $this->user->name,
-            'student_number' => $this->user->student_number,
             'course_title' => $this->course->title,
             'instructor_name' => $this->course->instructor->name,
             'issued_at' => now(),

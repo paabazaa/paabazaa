@@ -53,7 +53,7 @@ class AuthController extends Controller
             'success' => true,
             'message' => 'Registration successful',
             'data' => [
-                'user' => $user->load('role', 'profile'),
+                'user' => $user->refresh()->load('role', 'profile'),
                 'token' => $token,
                 'token_type' => 'Bearer',
             ],

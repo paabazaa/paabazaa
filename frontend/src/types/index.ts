@@ -252,7 +252,6 @@ export interface Certificate {
   course_id: number;
   enrollment_id: number;
   student_name: string;
-  student_number?: string | null;
   course_title: string;
   instructor_name: string | null;
   issued_at: string;

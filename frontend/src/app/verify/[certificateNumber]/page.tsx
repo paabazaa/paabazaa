@@ -14,7 +14,6 @@ interface CertificateData {
   certificate: {
     certificate_number: string;
     student_name: string;
-  student_number?: string | null;
     course_title: string;
     instructor_name: string | null;
     issued_at: string;
@@ -161,12 +160,6 @@ export default function CertificateVerificationPage() {
                       <p className="text-sm text-slate-500 dark:text-slate-400">Student Name</p>
                       <p className="font-medium text-slate-900 dark:text-slate-100">{cert.student_name}</p>
                     </div>
-                    {cert.student_number && (
-                      <div>
-                        <p className="text-sm text-slate-500 dark:text-slate-400">Student ID</p>
-                        <p className="font-mono font-medium text-slate-900 dark:text-slate-100">{cert.student_number}</p>
-                      </div>
-                    )}
                     <div>
                       <p className="text-sm text-slate-500 dark:text-slate-400">Course Title</p>
                       <p className="font-medium text-slate-900 dark:text-slate-100">{cert.course_title}</p>
@@ -229,17 +222,11 @@ export default function CertificateVerificationPage() {
                     <p className="text-lg text-slate-700 dark:text-slate-300 mb-2">has successfully completed</p>
                     <h4 className="text-xl font-semibold text-primary-700 dark:text-primary-300 mb-6">{cert.course_title}</h4>
 
-                    <div className={`grid ${cert.student_number ? 'grid-cols-3' : 'grid-cols-2'} gap-4 text-sm text-slate-600 dark:text-slate-400 mb-6`}>
+                    <div className="grid grid-cols-2 gap-4 text-sm text-slate-600 dark:text-slate-400 mb-6">
                       <div>
                         <p>Issued:</p>
                         <p className="font-medium">{formatDate(cert.issued_at)}</p>
                       </div>
-                      {cert.student_number && (
-                        <div>
-                          <p>Student ID:</p>
-                          <p className="font-mono font-medium text-xs">{cert.student_number}</p>
-                        </div>
-                      )}
                       <div>
                         <p>Certificate ID:</p>
                         <p className="font-mono font-medium text-xs">{cert.certificate_number}</p>

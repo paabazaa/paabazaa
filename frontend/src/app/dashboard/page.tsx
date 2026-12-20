@@ -88,7 +88,20 @@ export default function DashboardPage() {
   });
   const [recentActivity, setRecentActivity] = useState<Activity[]>([]);
   const [loading, setLoading] = useState(true);
+  const [studentNumber, setStudentNumber] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<'learning' | 'certificates' | 'paths' | 'activity'>('learning');
+
+  // The student's own ID, shown under the page title.
+  useEffect(() => {
+    const token = localStorage.getItem('auth_token');
+    if (!token) return;
+    fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'}/api/auth/me`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+      .then((res) => res.json())
+      .then((json) => setStudentNumber(json?.data?.user?.student_number ?? null))
+      .catch(() => undefined);
+  }, []);
 
   useEffect(() => {
     const fetchDashboard = async () => {
@@ -265,6 +278,11 @@ export default function DashboardPage() {
               <div>
                 <h1 className="heading-1 mb-2 text-slate-900 dark:text-slate-50">Dashboard</h1>
                 <p className="text-slate-600 dark:text-slate-400">Track your learning progress and continue where you left off</p>
+                {studentNumber && (
+                  <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">
+                    Student ID: <span className="font-mono font-semibold text-slate-900 dark:text-slate-100">{studentNumber}</span>
+                  </p>
+                )}
               </div>
               <div className="flex gap-2">
                 <Link href="/courses">

@@ -7,7 +7,6 @@ use Illuminate\Support\Facades\Schema;
 
 /**
  * Every student gets a permanent, unique student ID such as STU-000042 (built from their user id).
- * The ID is also copied onto each certificate when it is issued, like the student's name.
  */
 return new class extends Migration
 {
@@ -16,16 +15,12 @@ return new class extends Migration
         Schema::table('users', function (Blueprint $table) {
             $table->string('student_number', 20)->nullable()->unique()->after('email');
         });
-        Schema::table('certificates', function (Blueprint $table) {
-            $table->string('student_number', 20)->nullable()->after('student_name');
-        });
 
-        // Existing users (including soft-deleted ones, so IDs are never reused) and their certificates.
+        // Existing users (including soft-deleted ones, so IDs are never reused).
         $pad = DB::getDriverName() === 'pgsql'
             ? "'STU-' || lpad(%s::text, 6, '0')"
             : "'STU-' || substr('000000' || %s, -6)";
         DB::statement('update users set student_number = ' . sprintf($pad, 'id') . ' where student_number is null');
-        DB::statement('update certificates set student_number = ' . sprintf($pad, 'user_id') . ' where student_number is null');
 
         if (DB::getDriverName() === 'pgsql') {
             DB::unprepared(<<<'SQL'
@@ -75,7 +70,6 @@ return new class extends Migration
                 alter table public.users drop constraint if exists users_student_number_format_check;
                 SQL);
         }
-        Schema::table('certificates', fn (Blueprint $t) => $t->dropColumn('student_number'));
         // Dropping the column also drops its unique index.
         Schema::table('users', fn (Blueprint $t) => $t->dropColumn('student_number'));
     }
