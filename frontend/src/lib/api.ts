@@ -37,8 +37,10 @@ class ApiClient {
     const url = `${API_BASE_URL}${endpoint}`;
     const token = this.getToken();
 
+    // For file uploads (FormData) the browser must set the Content-Type itself.
+    const isForm = typeof FormData !== 'undefined' && options.body instanceof FormData;
     const headers: Record<string, string> = {
-      'Content-Type': 'application/json',
+      ...(isForm ? {} : { 'Content-Type': 'application/json' }),
       'Accept': 'application/json',
       ...(options.headers as Record<string, string>),
     };
@@ -87,6 +89,11 @@ class ApiClient {
       }
     }
     return this.request<T>(url, { method: 'GET' });
+  }
+
+  /** POST a multipart form (used for registration with a photo). */
+  public async postForm<T>(endpoint: string, form: FormData): Promise<ApiResponse<T>> {
+    return this.request<T>(endpoint, { method: 'POST', body: form });
   }
 
   public async post<T>(endpoint: string, data?: any): Promise<ApiResponse<T>> {

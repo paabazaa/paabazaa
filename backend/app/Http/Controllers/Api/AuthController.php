@@ -21,6 +21,12 @@ class AuthController extends Controller
             'name' => 'required|string|max:255',
             'email' => 'required|string|email|max:255|unique:users',
             'password' => ['required', 'confirmed', Password::defaults()],
+            // The photo printed on the person's ID card. Real photos only (no SVG), a sensible size.
+            'photo' => 'required|file|image|mimes:jpeg,png,jpg,webp|max:2048|dimensions:min_width=200,min_height=200,max_width=4000,max_height=4000',
+        ], [
+            'photo.required' => 'Please upload a clear photo of yourself. It is shown on your ID card.',
+            'photo.dimensions' => 'Your photo must be at least 200x200 pixels and no larger than 4000x4000.',
+            'photo.max' => 'Your photo must be 2 MB or smaller.',
         ]);
 
         if ($validator->fails()) {
@@ -41,11 +47,19 @@ class AuthController extends Controller
             'is_active' => true,
         ]);
 
-        // Create user profile
-        $user->profile()->create([
-            'timezone' => $request->timezone ?? 'UTC',
-            'language' => $request->language ?? 'en',
-        ]);
+        // Create user profile, keeping the registration photo (used on the ID card)
+        $photoPath = $request->file('photo')->store('avatars', 'public');
+        try {
+            $user->profile()->create([
+                'avatar' => $photoPath,
+                'timezone' => $request->timezone ?? 'UTC',
+                'language' => $request->language ?? 'en',
+            ]);
+        } catch (\Throwable $e) {
+            \Storage::disk('public')->delete($photoPath);
+            $user->forceDelete();
+            throw $e;
+        }
 
         $token = $user->createToken('auth-token')->plainTextToken;
 

@@ -37,6 +37,14 @@ class UserProfile extends Model
         'privacy_settings',
     ];
 
+    /** The photo is always sent to the browser as a full URL (it is the picture on the ID card). */
+    protected $appends = ['avatar_url'];
+
+    public function getAvatarUrlAttribute(): ?string
+    {
+        return $this->avatar ? \Storage::disk('public')->url($this->avatar) : null;
+    }
+
     protected function casts(): array
     {
         return [

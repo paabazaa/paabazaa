@@ -10,6 +10,7 @@ export interface UserProfile {
   id: number;
   user_id: number;
   avatar: string | null;
+  avatar_url?: string | null;
   headline: string | null;
   bio: string | null;
   website: string | null;
