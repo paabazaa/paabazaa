@@ -89,3 +89,16 @@ Everyone who registers gets a permanent, unique student ID such as `STU-000042` 
 ## Automatic certificates
 
 A certificate is issued by the platform with no manual step once a learner has finished every required lesson and passed every published quiz, exam, assignment and project (`Enrollment::requirementsMet()`). It is checked each time a lesson is completed or an assessment is submitted or graded. A learner is notified (`certificate_issued`). An hourly job, `php artisan certificates:issue-eligible` (add `--dry-run` to preview), catches anyone missed, for example after an instructor grades later. A course with nothing to complete never completes by itself, and two simultaneous requests cannot issue two certificates.
+
+## Grading standard for certificates
+
+A certificate needs all of: every required lesson done, every required quiz, exam, assignment and project passed, peer-reviewed assignments completed (graded by the average of 3 classmates' scores, `PEER_REVIEWS_REQUIRED`), and the **overall grade** meeting the course's pass mark. The overall grade is the best attempt at each graded assessment, weighted by `assessments.weight` (equal weights if none are set).
+
+| Overall grade | Result |
+|---|---|
+| 90-100% (or the course's pass mark if higher) | Distinction, certificate issued |
+| pass mark (`courses.passing_score`, 80% by default) to 89% | Pass, certificate issued |
+| 70% to just under the pass mark | Per course (`courses.conditional_pass_policy`): `reassessment` (no certificate yet) or `conditional_pass` (certificate issued) |
+| below 70% | Not passed |
+
+The grade and band (`distinction`, `pass`, `conditional_pass`) are saved on the enrollment and the certificate (`certificates.final_grade`, `grade_band`) but are not printed on the certificate. Migration `2026_12_21_000001`; new assessments default to an 80% pass mark (existing ones keep theirs).

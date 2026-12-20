@@ -127,6 +127,77 @@ class Enrollment extends Model
             ->all();
     }
 
+    /** 90% and above is a distinction (or the course's own pass mark, if that is higher). */
+    public const DISTINCTION_MARK = 90;
+
+    /** Below 70% is never a pass, whatever the course says. */
+    public const FLOOR_MARK = 70;
+
+    /**
+     * The learner's overall grade: the best attempt at every graded, published assessment, weighted by
+     * the assessment's weight (equal weights when none are set). Null when the course has no graded work.
+     */
+    public function calculateFinalGrade(): ?float
+    {
+        $assessments = $this->course->assessments()
+            ->where('is_published', true)
+            ->where('is_graded', true)
+            ->get();
+
+        if ($assessments->isEmpty()) {
+            return null;
+        }
+
+        $totalWeight = $assessments->sum(fn ($a) => (float) $a->weight);
+        $sum = 0.0;
+        foreach ($assessments as $assessment) {
+            $best = (float) $this->assessmentAttempts()
+                ->where('assessment_id', $assessment->id)
+                ->whereIn('status', ['passed', 'failed'])
+                ->max('percentage');
+            $weight = $totalWeight > 0 ? (float) $assessment->weight : 1.0;
+            $sum += $best * $weight;
+        }
+        $divisor = $totalWeight > 0 ? $totalWeight : (float) $assessments->count();
+
+        return round($sum / $divisor, 2);
+    }
+
+    /** distinction, pass, conditional (between 70% and the pass mark) or not_passed. Null with no grade. */
+    public function gradeBand(?float $grade = null): ?string
+    {
+        $grade ??= $this->calculateFinalGrade();
+        if ($grade === null) {
+            return null;
+        }
+
+        $passMark = (int) ($this->course->passing_score ?: 80);
+
+        if ($grade >= max(self::DISTINCTION_MARK, $passMark)) {
+            return 'distinction';
+        }
+        if ($grade >= $passMark) {
+            return 'pass';
+        }
+        if ($grade >= min(self::FLOOR_MARK, $passMark)) {
+            return 'conditional';
+        }
+
+        return 'not_passed';
+    }
+
+    /** Whether the overall grade is good enough. Between 70% and the pass mark depends on the course's policy. */
+    public function meetsGradeRequirement(): bool
+    {
+        $band = $this->gradeBand();
+
+        return match ($band) {
+            null, 'distinction', 'pass' => true,
+            'conditional' => ($this->course->conditional_pass_policy ?? 'reassessment') === 'conditional_pass',
+            default => false,
+        };
+    }
+
     /** Every required lesson is done and every published quiz, exam, assignment and project is passed. */
     public function requirementsMet(): bool
     {
@@ -157,7 +228,8 @@ class Enrollment extends Model
             }
         }
 
-        return true;
+        // Finally the overall grade must meet the course's standard.
+        return $this->meetsGradeRequirement();
     }
 
     /**
@@ -188,6 +260,7 @@ class Enrollment extends Model
         $this->status = 'completed';
         $this->completed_at = now();
         $this->overall_progress = 100;
+        $this->final_grade = $this->calculateFinalGrade();
         $this->save();
 
         // Generate certificate if eligible
@@ -211,6 +284,8 @@ class Enrollment extends Model
             return null;
         }
 
+        $grade = $this->calculateFinalGrade();
+
         try {
             $certificate = Certificate::create([
                 'certificate_number' => Certificate::generateNumber(),
@@ -222,6 +297,13 @@ class Enrollment extends Model
                 'instructor_name' => $this->course->instructor->name,
                 'issued_at' => now(),
                 'status' => 'active',
+                'final_grade' => $grade,
+                'grade_band' => match ($this->gradeBand($grade)) {
+                    'distinction' => 'distinction',
+                    'conditional' => 'conditional_pass',
+                    null => null,
+                    default => 'pass',
+                },
             ]);
         } catch (\Illuminate\Database\UniqueConstraintViolationException $e) {
             // Two requests finished the course at the same moment: the other one issued it first.

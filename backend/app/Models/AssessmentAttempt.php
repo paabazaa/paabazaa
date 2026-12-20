@@ -60,6 +60,36 @@ class AssessmentAttempt extends Model
         return $this->belongsTo(User::class, 'graded_by');
     }
 
+    public function peerReviews(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(PeerReview::class, 'assessment_attempt_id');
+    }
+
+    /**
+     * A peer-graded assignment is graded by the average of its classmates' scores, once enough of them
+     * have reviewed it. Does nothing if an instructor already graded it. Returns true when the grade is set.
+     */
+    public function applyPeerReviews(): bool
+    {
+        if ($this->status !== 'submitted') {
+            return false;
+        }
+
+        $scores = $this->peerReviews()->where('status', 'submitted')->pluck('score');
+        if ($scores->count() < (int) config('platform.peer_reviews_required', 3)) {
+            return false;
+        }
+
+        $this->max_score = 100;
+        $this->score = (int) round($scores->avg());
+        $this->percentage = round($scores->avg(), 2);
+        $this->status = $this->percentage >= $this->assessment->passing_score ? 'passed' : 'failed';
+        $this->graded_at = now();
+        $this->save();
+
+        return true;
+    }
+
     public function autoGrade(): void
     {
         $questions = $this->assessment->questions;
@@ -90,7 +120,8 @@ class AssessmentAttempt extends Model
 
         // Determine pass/fail for auto-graded portions
         $autoGradedQuestions = $questions->filter(fn ($question) => $question->isAutoGradable());
-        if ($autoGradedQuestions->count() === $questions->count()) {
+        // Peer-graded work always waits for the classmates' reviews, even if it has no questions.
+        if ($this->assessment->type !== 'peer_assignment' && $autoGradedQuestions->count() === $questions->count()) {
             // Fully auto-graded
             $this->status = $this->percentage >= $this->assessment->passing_score ? 'passed' : 'failed';
             $this->graded_at = now();

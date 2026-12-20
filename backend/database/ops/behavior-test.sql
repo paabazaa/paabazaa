@@ -176,6 +176,21 @@ select pg_temp.must_fail('S  two users cannot share a student ID',
   $$insert into users (name, email, password, role_id, student_number) values ('Dup', 'dup-id@example.test', 'x', (select id from roles where name = 'student'), (select student_number from users where email = 'ada@example.test'))$$);
 
 
+-- ---------------------------------------------------------------------------------------------------
+-- Grading policy
+-- ---------------------------------------------------------------------------------------------------
+select pg_temp.expect('G  new courses start with the standard 80% pass mark and reassessment policy',
+  (select column_default from information_schema.columns where table_name = 'courses' and column_name = 'passing_score') = '80'
+  and (select column_default from information_schema.columns where table_name = 'courses' and column_name = 'conditional_pass_policy') like '%reassessment%');
+select pg_temp.must_fail('G  an unknown conditional-pass policy is refused',
+  $$update courses set conditional_pass_policy = 'maybe' where slug = 'c'$$);
+insert into enrollments (user_id, course_id, status) select u.id, c.id, 'active' from users u, courses c where u.email = 'ada@example.test' and c.slug = 'c' on conflict do nothing;
+insert into certificates (certificate_number, user_id, course_id, enrollment_id, student_name, course_title, issued_at, status) select 'CERT-GRADETEST01', e.user_id, e.course_id, e.id, 'Ada', 'C', now(), 'active' from enrollments e join users u on u.id = e.user_id join courses c on c.id = e.course_id where u.email = 'ada@example.test' and c.slug = 'c' limit 1;
+select pg_temp.must_fail('G  a certificate grade above 100 is refused',
+  $$update certificates set final_grade = 101 where certificate_number = 'CERT-GRADETEST01'$$);
+select pg_temp.must_fail('G  an unknown grade band is refused',
+  $$update certificates set grade_band = 'gold' where certificate_number = 'CERT-GRADETEST01'$$);
+
 select outcome from results order by n;
 select case when count(*) filter (where outcome like 'FAIL%') = 0 then 'ALL ' || count(*) || ' BEHAVIOUR CHECKS PASSED'
             else count(*) filter (where outcome like 'FAIL%') || ' FAILED' end as summary from results;

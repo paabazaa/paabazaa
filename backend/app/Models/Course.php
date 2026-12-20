@@ -49,6 +49,7 @@ class Course extends Model
         'has_certificate',
         'certificate_template',
         'passing_score',
+        'conditional_pass_policy',
         'allow_reviews',
         'is_featured',
         'published_at',

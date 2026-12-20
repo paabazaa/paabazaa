@@ -18,6 +18,8 @@ class Certificate extends Model
         'course_id',
         'enrollment_id',
         'student_name',
+        'final_grade',
+        'grade_band',
         'course_title',
         'instructor_name',
         'issued_at',

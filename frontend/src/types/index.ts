@@ -88,6 +88,7 @@ export interface Course {
   has_certificate: boolean;
   certificate_template: string | null;
   passing_score: number;
+  conditional_pass_policy?: 'reassessment' | 'conditional_pass';
   allow_reviews: boolean;
   is_featured: boolean;
   published_at: string | null;

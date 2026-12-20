@@ -1,5 +1,6 @@
 'use client';
 
+import { CertificateRequirements } from '@/components/CertificateRequirements';
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { Header } from '@/components/layout/Header';
@@ -31,6 +32,7 @@ interface Course {
   target_audience: string[] | null;
   has_certificate: boolean;
   passing_score: number;
+  conditional_pass_policy?: 'reassessment' | 'conditional_pass';
   reviews_avg_rating: number;
   reviews_count: number;
   is_featured: boolean;
@@ -343,6 +345,12 @@ export default function CourseDetailPage({ params }: { params: Promise<{ slug: s
                       </li>
                     ))}
                   </ul>
+
+                  {course.has_certificate && (
+                    <div className="mb-8">
+                      <CertificateRequirements passMark={course.passing_score} conditionalPolicy={course.conditional_pass_policy} />
+                    </div>
+                  )}
 
                   {course.prerequisites && course.prerequisites.length > 0 && (
                     <div className="mb-8">
