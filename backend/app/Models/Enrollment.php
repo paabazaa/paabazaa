@@ -131,6 +131,13 @@ class Enrollment extends Model
     public function requirementsMet(): bool
     {
         $lessonIds = $this->requiredLessonIds();
+        $assessments = $this->course->assessments()->where('is_published', true)->get();
+
+        // A course with nothing to complete (no required lessons, no assessments) never completes by itself.
+        if (count($lessonIds) === 0 && $assessments->isEmpty()) {
+            return false;
+        }
+
         $lessonsDone = $this->lessonProgress()
             ->where('is_completed', true)
             ->whereIn('lesson_id', $lessonIds)
@@ -140,7 +147,7 @@ class Enrollment extends Model
             return false;
         }
 
-        foreach ($this->course->assessments()->where('is_published', true)->get() as $assessment) {
+        foreach ($assessments as $assessment) {
             $passed = $this->assessmentAttempts()
                 ->where('assessment_id', $assessment->id)
                 ->where('status', 'passed')
@@ -153,10 +160,21 @@ class Enrollment extends Model
         return true;
     }
 
+    /**
+     * Called every time a learner finishes a lesson or an assessment is submitted or graded. When every
+     * requirement is met the course is completed and the certificate is issued automatically. Also repairs
+     * a completed enrollment whose certificate is missing (for example if issuing failed once).
+     */
     public function completeIfEligible(): void
     {
-        if ($this->status === 'active' && $this->requirementsMet()) {
+        if (!$this->requirementsMet()) {
+            return;
+        }
+
+        if ($this->status === 'active') {
             $this->completeCourse();
+        } elseif ($this->status === 'completed' && $this->course->has_certificate) {
+            $this->generateCertificate();
         }
     }
 
@@ -193,17 +211,31 @@ class Enrollment extends Model
             return null;
         }
 
-        return Certificate::create([
-            'certificate_number' => Certificate::generateNumber(),
-            'user_id' => $this->user_id,
-            'course_id' => $this->course_id,
-            'enrollment_id' => $this->id,
-            'student_name' => $this->user->name,
-            'course_title' => $this->course->title,
-            'instructor_name' => $this->course->instructor->name,
-            'issued_at' => now(),
-            'status' => 'active',
-        ]);
+        try {
+            $certificate = Certificate::create([
+                'certificate_number' => Certificate::generateNumber(),
+                'user_id' => $this->user_id,
+                'course_id' => $this->course_id,
+                'enrollment_id' => $this->id,
+                'student_name' => $this->user->name,
+                'course_title' => $this->course->title,
+                'instructor_name' => $this->course->instructor->name,
+                'issued_at' => now(),
+                'status' => 'active',
+            ]);
+        } catch (\Illuminate\Database\UniqueConstraintViolationException $e) {
+            // Two requests finished the course at the same moment: the other one issued it first.
+            return Certificate::where('user_id', $this->user_id)->where('course_id', $this->course_id)->first();
+        }
+
+        Notification::createForUser(
+            $this->user_id,
+            'certificate_issued',
+            $certificate,
+            ['course_title' => $this->course->title, 'certificate_number' => $certificate->certificate_number]
+        );
+
+        return $certificate;
     }
 
     public function session(): \Illuminate\Database\Eloquent\Relations\BelongsTo

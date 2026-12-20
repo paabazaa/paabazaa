@@ -85,3 +85,7 @@ All courses are free and open. Prices and payments are switched off by `PAYMENTS
 ## Student ID
 
 Everyone who registers gets a permanent, unique student ID such as `STU-000042` (`users.student_number`), set automatically by the database when the account is created and never changeable. It is returned by the register and `/auth/me` endpoints and shown on the student's dashboard. It is deliberately not part of the certificate. Migration `2026_12_20_000001`.
+
+## Automatic certificates
+
+A certificate is issued by the platform with no manual step once a learner has finished every required lesson and passed every published quiz, exam, assignment and project (`Enrollment::requirementsMet()`). It is checked each time a lesson is completed or an assessment is submitted or graded. A learner is notified (`certificate_issued`). An hourly job, `php artisan certificates:issue-eligible` (add `--dry-run` to preview), catches anyone missed, for example after an instructor grades later. A course with nothing to complete never completes by itself, and two simultaneous requests cannot issue two certificates.
