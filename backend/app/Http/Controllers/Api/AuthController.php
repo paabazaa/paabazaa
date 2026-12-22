@@ -8,6 +8,7 @@ use App\Models\Role;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rules\Password;
@@ -96,7 +97,7 @@ class AuthController extends Controller
 
         if ($user->isAdmin() && $user->admin_mfa_enabled) {
             $otp = (string) $request->input('otp', '');
-            if (!$this->verifyTotp((string) $user->admin_mfa_secret, $otp)) {
+            if (!$this->consumeTotp($user, $otp)) {
                 Auth::logout();
                 return response()->json([
                     'success' => false,
@@ -416,13 +417,14 @@ class AuthController extends Controller
 
         if ($user->admin_mfa_enabled) {
             $validator = Validator::make($request->all(), ['current_otp' => 'required|digits:6']);
-            if ($validator->fails() || !$this->verifyTotp((string) $user->admin_mfa_secret, (string) $request->input('current_otp'))) {
+            if ($validator->fails() || !$this->consumeTotp($user, (string) $request->input('current_otp'))) {
                 return response()->json(['success' => false, 'message' => 'Current authenticator code is required to rotate MFA'], 422);
             }
         }
 
         $secret = $this->base32Encode(random_bytes(20));
         $user->admin_mfa_secret = $secret;
+        $user->admin_mfa_last_used_counter = null;
         $user->admin_mfa_enabled = false;
         $user->save();
 
@@ -447,7 +449,7 @@ class AuthController extends Controller
         }
 
         $user = $request->user();
-        if (!$user->isAdmin() || !$user->admin_mfa_secret || !$this->verifyTotp($user->admin_mfa_secret, $request->otp)) {
+        if (!$user->isAdmin() || !$user->admin_mfa_secret || !$this->consumeTotp($user, (string) $request->otp)) {
             return response()->json(['success' => false, 'message' => 'Invalid MFA setup code'], 422);
         }
 
@@ -462,15 +464,39 @@ class AuthController extends Controller
         return response()->json(['success' => true, 'message' => 'Administrator MFA enabled. This session now has administrator access.']);
     }
 
-    private function verifyTotp(string $base32Secret, string $code): bool
+    private function consumeTotp(User $user, string $code): bool
     {
-        if (!preg_match('/^\d{6}$/', $code)) return false;
+        if (!preg_match('/^\\d{6}$/', $code)) return false;
+
+        return DB::transaction(function () use ($user, $code) {
+            $lockedUser = User::whereKey($user->id)->lockForUpdate()->first();
+            if (!$lockedUser || !$lockedUser->admin_mfa_secret) return false;
+
+            $counter = $this->matchingTotpCounter($lockedUser->admin_mfa_secret, $code);
+            $lastCounter = $lockedUser->admin_mfa_last_used_counter;
+
+            if ($counter === null || ($lastCounter !== null && $counter <= (int) $lastCounter)) {
+                return false;
+            }
+
+            $lockedUser->admin_mfa_last_used_counter = $counter;
+            $lockedUser->save();
+            $user->admin_mfa_last_used_counter = $counter;
+
+            return true;
+        });
+    }
+
+    private function matchingTotpCounter(string $base32Secret, string $code): ?int
+    {
         $secret = $this->base32Decode($base32Secret);
-        if ($secret === '') return false;
+        if ($secret === '') return null;
 
         $counter = (int) floor(time() / 30);
         for ($offset = -1; $offset <= 1; $offset++) {
             $value = $counter + $offset;
+            if ($value < 0) continue;
+
             $binaryCounter = pack('N2', ($value >> 32) & 0xffffffff, $value & 0xffffffff);
             $hash = hash_hmac('sha1', $binaryCounter, $secret, true);
             $index = ord($hash[19]) & 0x0f;
@@ -478,10 +504,13 @@ class AuthController extends Controller
                 | ((ord($hash[$index + 1]) & 0xff) << 16)
                 | ((ord($hash[$index + 2]) & 0xff) << 8)
                 | (ord($hash[$index + 3]) & 0xff);
-            if (hash_equals(str_pad((string) ($number % 1000000), 6, '0', STR_PAD_LEFT), $code)) return true;
+
+            if (hash_equals(str_pad((string) ($number % 1000000), 6, '0', STR_PAD_LEFT), $code)) {
+                return $value;
+            }
         }
 
-        return false;
+        return null;
     }
 
     private function base32Encode(string $data): string
