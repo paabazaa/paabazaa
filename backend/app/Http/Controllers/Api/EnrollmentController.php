@@ -34,13 +34,13 @@ class EnrollmentController extends Controller
             ->first();
 
         if ($existingEnrollment) {
-            if ($existingEnrollment->status === 'active') {
+            if ($existingEnrollment->status === 'active' && $existingEnrollment->hasAccess()) {
                 return response()->json([
                     'success' => true,
                     'message' => 'Already enrolled in this course',
                     'data' => $existingEnrollment->load('course'),
                 ]);
-            } elseif ($existingEnrollment->status === 'completed') {
+            } elseif ($existingEnrollment->status === 'completed' && $existingEnrollment->hasAccess()) {
                 return response()->json([
                     'success' => false,
                     'message' => 'You have already completed this course',
