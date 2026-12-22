@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
+import Link from 'next/link';
 import { Header } from '@/components/layout/Header';
 import { Footer } from '@/components/layout/Footer';
 import { Button } from '@/components/ui/Button';
@@ -11,7 +12,7 @@ import { AssessmentPlayer } from '@/components/learning/AssessmentPlayer';
 
 interface Question {
   id: number;
-  type: string;
+  type: 'multiple_choice' | 'true_false' | 'short_answer' | 'essay' | 'file_upload' | 'matching' | 'ordering';
   question_text: string;
   options: Array<{ id: string; text: string; is_correct?: boolean }> | null;
   explanation: string | null;
@@ -19,6 +20,7 @@ interface Question {
   sort_order: number;
   metadata: Record<string, any> | null;
   is_required: boolean;
+  correct_answer?: any;
 }
 
 interface Assessment {
