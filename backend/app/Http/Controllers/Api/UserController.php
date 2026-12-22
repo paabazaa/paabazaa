@@ -204,8 +204,11 @@ class UserController extends Controller
             return response()->json(['success' => false, 'message' => 'The last administrator account cannot be deleted'], 422);
         }
 
+        // Revoke every personal access token before soft-deleting the account.
+        $user->tokens()->delete();
         $user->delete();
-        return response()->json(['success' => true, 'message' => 'User deleted']);
+
+        return response()->json(['success' => true, 'message' => 'User deleted and active API tokens revoked']);
     }
 
     public function activate(User $user): JsonResponse
