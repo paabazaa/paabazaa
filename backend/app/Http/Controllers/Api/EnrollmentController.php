@@ -91,7 +91,7 @@ class EnrollmentController extends Controller
         }
 
         // Check if user has active subscription that includes this course
-        $activeSubscription = $user->activeSubscription();
+        $activeSubscription = $user->activeSubscription;
         if ($activeSubscription && $activeSubscription->hasAccess()) {
             $enrollment = Enrollment::create([
                 'user_id' => $user->id,
