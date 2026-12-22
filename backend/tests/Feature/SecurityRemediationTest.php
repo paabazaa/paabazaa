@@ -10,6 +10,8 @@ use App\Models\Category;
 use App\Models\Course;
 use App\Models\Module;
 use App\Models\Lesson;
+use App\Models\Assessment;
+use App\Models\Enrollment;
 use App\Models\Role;
 use App\Models\Subscription;
 use App\Models\Payment;
@@ -712,6 +714,59 @@ class SecurityRemediationTest extends TestCase
             'email' => 'not-registered-' . uniqid() . '@example.test',
         ])->assertOk()
             ->assertJsonPath('success', true);
+    }
+
+
+    public function test_unpublished_lesson_cannot_be_accessed_as_a_free_preview(): void
+    {
+        $course = $this->createPublishedCourseWithPaidLesson();
+        $lesson = Lesson::whereHas('module', fn ($query) => $query->where('course_id', $course->id))->firstOrFail();
+        $lesson->update(['is_free_preview' => true, 'is_published' => false]);
+
+        $studentRole = Role::where('name', 'student')->firstOrFail();
+        $student = User::factory()->create(['role_id' => $studentRole->id]);
+        Enrollment::create([
+            'user_id' => $student->id,
+            'course_id' => $course->id,
+            'status' => 'active',
+            'enrollment_type' => 'purchased',
+            'price_paid' => 99,
+            'currency' => 'USD',
+            'enrolled_at' => now(),
+        ]);
+
+        $this->actingAs($student, 'sanctum')
+            ->getJson('/api/lessons/' . $lesson->id)
+            ->assertNotFound();
+    }
+
+    public function test_enrolled_student_cannot_view_or_start_unpublished_assessment(): void
+    {
+        $course = $this->createPublishedCourseWithPaidLesson();
+        $studentRole = Role::where('name', 'student')->firstOrFail();
+        $student = User::factory()->create(['role_id' => $studentRole->id]);
+        $enrollment = Enrollment::create([
+            'user_id' => $student->id,
+            'course_id' => $course->id,
+            'status' => 'active',
+            'enrollment_type' => 'purchased',
+            'price_paid' => 99,
+            'currency' => 'USD',
+            'enrolled_at' => now(),
+        ]);
+        $assessment = Assessment::create([
+            'course_id' => $course->id,
+            'title' => 'Unpublished assessment',
+            'is_published' => false,
+        ]);
+
+        $this->actingAs($student, 'sanctum')
+            ->getJson('/api/assessments/' . $assessment->id)
+            ->assertNotFound();
+
+        $this->actingAs($student, 'sanctum')
+            ->postJson('/api/assessments/' . $assessment->id . '/attempt')
+            ->assertNotFound();
     }
 
 }
