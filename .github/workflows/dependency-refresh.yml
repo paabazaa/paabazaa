@@ -1,5 +1,5 @@
 name: Refresh Vulnerable PHP Dependencies
-# Re-run after correcting the notification class reference in the authentication tests.
+# Re-run after adding the Sanctum token-table migration and fixing Paystack verification tests.
 
 on:
   push:
