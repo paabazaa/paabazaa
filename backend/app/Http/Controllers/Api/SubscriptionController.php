@@ -81,49 +81,12 @@ class SubscriptionController extends Controller
             ], 201);
         }
 
-        $gateway = $request->input('payment_method', 'stripe');
-        $payment = Payment::create([
-            'payment_reference' => 'SUB_' . Str::random(24),
-            'user_id' => $user->id,
+        $request->merge([
             'subscription_id' => $subscription->id,
-            'type' => 'subscription',
-            'amount' => $subscription->price,
-            'currency' => strtoupper($subscription->currency),
-            'gateway' => $gateway,
-            'status' => 'pending',
-            'metadata' => ['subscription_interval' => $subscription->interval],
+            'payment_method' => $request->input('payment_method', 'stripe'),
         ]);
 
-        try {
-            $clientData = $this->prepareGatewayPayment($payment, $gateway, $user, $subscription);
-            if ($gateway === 'stripe' && !empty($clientData['payment_intent_id'])) {
-                $payment->update(['gateway_transaction_id' => $clientData['payment_intent_id']]);
-            }
-        } catch (\\Throwable $exception) {
-            $payment->update(['status' => 'failed', 'failure_reason' => 'Gateway initialization failed']);
-            Log::error('Subscription payment initialization failed', [
-                'payment_reference' => $payment->payment_reference,
-                'gateway' => $gateway,
-            ]);
-
-            return response()->json([
-                'success' => false,
-                'message' => 'Payment provider is temporarily unavailable. Please try again later.',
-            ], 502);
-        }
-
-        return response()->json([
-            'success' => true,
-            'message' => 'Subscription payment initialized',
-            'data' => [
-                'payment' => $payment,
-                'subscription' => $subscription,
-                'payment_intent' => $clientData['payment_intent'] ?? null,
-                'publishable_key' => $clientData['publishable_key'] ?? null,
-                'redirect_url' => $clientData['redirect_url'] ?? null,
-                'paystack_key' => $clientData['paystack_key'] ?? null,
-            ],
-        ]);
+        return app(PaymentController::class)->checkout($request);
     }
 
     private function prepareGatewayPayment(Payment $payment, string $gateway, User $user, Subscription $subscription): array
@@ -190,75 +153,46 @@ class SubscriptionController extends Controller
         return (int) round($amount * (in_array(strtoupper($currency), $zeroDecimal, true) ? 1 : 100));
     }
 
-    public function cancel(UserSubscription $userSubscription): JsonResponse
+    public function cancel(Request $request, Subscription $subscription): JsonResponse
     {
-        $user = Auth::user();
+        $record = UserSubscription::where('user_id', $request->user()->id)
+            ->where('subscription_id', $subscription->id)
+            ->whereIn('status', ['active', 'trialing'])
+            ->where(function ($query) {
+                $query->whereNull('current_period_end')->orWhere('current_period_end', '>', now());
+            })
+            ->latest()
+            ->first();
 
-        if ($userSubscription->user_id !== $user->id) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Unauthorized',
-            ], 403);
+        if (!$record) {
+            return response()->json(['success' => false, 'message' => 'Active subscription not found'], 404);
         }
 
-        if (!$userSubscription->hasAccess()) {
-            return response()->json([
-                'success' => false,
-                'message' => 'No active subscription to cancel',
-            ], 422);
-        }
-
-        // Cancel at period end
-        $userSubscription->update([
-            'cancel_at_period_end' => true,
-            'cancelled_at' => now(),
-        ]);
-
-        // In production, cancel via Stripe/Paystack
-        // $stripe->subscriptions->update($userSubscription->gateway_subscription_id, [
-        //     'cancel_at_period_end' => true,
-        // ]);
+        $record->update(['cancel_at_period_end' => true, 'cancelled_at' => now()]);
 
         return response()->json([
             'success' => true,
             'message' => 'Subscription will be cancelled at the end of the current billing period',
-            'data' => $userSubscription->fresh(),
+            'data' => $record->fresh('subscription'),
         ]);
     }
 
-    public function resume(UserSubscription $userSubscription): JsonResponse
+    public function resume(Request $request, Subscription $subscription): JsonResponse
     {
-        $user = Auth::user();
+        $record = UserSubscription::where('user_id', $request->user()->id)
+            ->where('subscription_id', $subscription->id)
+            ->whereIn('status', ['active', 'trialing'])
+            ->where('cancel_at_period_end', true)
+            ->where('current_period_end', '>', now())
+            ->latest()
+            ->first();
 
-        if ($userSubscription->user_id !== $user->id) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Unauthorized',
-            ], 403);
+        if (!$record) {
+            return response()->json(['success' => false, 'message' => 'A cancellable subscription was not found'], 404);
         }
 
-        if ($userSubscription->status !== 'cancelled' && !$userSubscription->cancel_at_period_end) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Subscription is not scheduled for cancellation',
-            ], 422);
-        }
-
-        $userSubscription->update([
-            'cancel_at_period_end' => false,
-            'cancelled_at' => null,
-        ]);
-
-        // In production, resume via Stripe/Paystack
-        // $stripe->subscriptions->update($userSubscription->gateway_subscription_id, [
-        //     'cancel_at_period_end' => false,
-        // ]);
-
-        return response()->json([
-            'success' => true,
-            'message' => 'Subscription resumed successfully',
-            'data' => $userSubscription->fresh(),
-        ]);
+        $record->update(['cancel_at_period_end' => false, 'cancelled_at' => null]);
+        return response()->json(['success' => true, 'message' => 'Subscription cancellation reversed', 'data' => $record->fresh('subscription')]);
     }
 
     // Admin methods
@@ -346,7 +280,7 @@ class SubscriptionController extends Controller
     public function destroy(Subscription $subscription): JsonResponse
     {
         // Check if any users are subscribed
-        if ($subscription->userSubscriptions()->where('hasAccess', true)->exists()) {
+        if ($subscription->userSubscriptions()->whereIn('status', ['active', 'trialing'])->exists()) {
             return response()->json([
                 'success' => false,
                 'message' => 'Cannot delete subscription with active subscribers',
