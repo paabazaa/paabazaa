@@ -44,7 +44,7 @@ class SearchController extends Controller
         // Search courses
         if (in_array($type, ['all', 'courses'])) {
             $courseQuery = Course::published()
-                ->with(['instructor', 'category'])
+                ->with(['instructor:id,name', 'category'])
                 ->withCount(['enrollments', 'reviews'])
                 ->withAvg('reviews', 'rating')
                 ->where(function ($q) use ($query) {
@@ -105,7 +105,7 @@ class SearchController extends Controller
         // Search learning paths
         if (in_array($type, ['all', 'paths'])) {
             $pathQuery = LearningPath::published()
-                ->with('courses')
+                ->with(['courses' => fn ($courses) => $courses->where('courses.status', 'published')->select('courses.id', 'title', 'slug', 'thumbnail', 'level', 'price', 'currency')])
                 ->where(function ($q) use ($query) {
                     $q->where('title', 'like', "%{$query}%")
                       ->orWhere('description', 'like', "%{$query}%")
@@ -126,7 +126,7 @@ class SearchController extends Controller
             })
                 ->where('is_active', true)
                 ->whereHas('profile')
-                ->with('profile')
+                ->with('profile:id,user_id,avatar,headline,bio,website,linkedin,twitter,github,skills')
                 ->where(function ($q) use ($query) {
                     $q->where('name', 'like', "%{$query}%")
                       ->orWhereHas('profile', function ($pq) use ($query) {
@@ -141,13 +141,15 @@ class SearchController extends Controller
                 ->withAvg('taughtCourses as avg_rating', 'reviews_avg_rating');
 
             $results['instructors'] = $instructorQuery->limit($limit)->get();
+            $results['instructors']->each(fn ($instructor) => $instructor->makeHidden(['email', 'remember_token', 'admin_mfa_secret']));
         }
 
         // Search forums/posts
         if (in_array($type, ['all', 'forums'])) {
             $forumQuery = ForumPost::where('is_approved', true)
                 ->whereNull('parent_id')
-                ->with('user.profile', 'forum')
+                ->whereHas('forum', fn ($forums) => $forums->whereNull('course_id'))
+                ->with(['user:id,name', 'forum:id,title,course_id'])
                 ->where(function ($q) use ($query) {
                     $q->where('title', 'like', "%{$query}%")
                       ->orWhere('content', 'like', "%{$query}%");

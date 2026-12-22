@@ -1,16 +1,15 @@
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
+import { Suspense, useState, useEffect, useRef, useCallback } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { Header } from '@/components/layout/Header';
 import { Footer } from '@/components/layout/Footer';
 import { Button } from '@/components/ui/Button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
+import { Card, CardContent } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
-import { api } from '@/lib/api';
 
 interface Course {
   id: number;
@@ -66,6 +65,14 @@ interface SearchResults {
   total: number;
 }
 
+interface TrendingCourse {
+  id: number;
+  slug: string;
+  title: string;
+  thumbnail: string | null;
+  category?: { name?: string | null };
+}
+
 const TYPES = [
   { value: 'all', label: 'All' },
   { value: 'courses', label: 'Courses' },
@@ -96,7 +103,7 @@ const PRICE_TYPES = [
   { value: 'paid', label: 'Paid' },
 ];
 
-export default function SearchPage() {
+function SearchPageContent() {
   const searchParams = useSearchParams();
   const router = useRouter();
 
@@ -109,7 +116,7 @@ export default function SearchPage() {
 
   const [query, setQuery] = useState(initialQuery);
   const [type, setType] = useState(initialType);
-  const [category, setCategory] = useState(initialCategory);
+  const category = initialCategory;
   const [level, setLevel] = useState(initialLevel);
   const [priceType, setPriceType] = useState(initialPriceType);
   const [sort, setSort] = useState(initialSort);
@@ -118,10 +125,10 @@ export default function SearchPage() {
   const [suggestions, setSuggestions] = useState<string[]>([]);
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [popularSearches, setPopularSearches] = useState<string[]>([]);
-  const [trendingCourses, setTrendingCourses] = useState<any[]>([]);
+  const [trendingCourses, setTrendingCourses] = useState<TrendingCourse[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  const fetchResults = async () => {
+  const fetchResults = useCallback(async () => {
     if (!query.trim()) {
       setResults({ courses: [], learning_paths: [], instructors: [], forums: [], total: 0 });
       return;
@@ -150,7 +157,7 @@ export default function SearchPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [query, type, category, level, priceType, sort]);
 
   const fetchSuggestions = async (value: string) => {
     if (value.length < 2) {
@@ -161,9 +168,9 @@ export default function SearchPage() {
       const response = await fetch(
         `${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'}/api/search/suggestions?q=${encodeURIComponent(value)}&limit=8`
       );
-      const data = await response.json();
+      const data = (await response.json()) as { success?: boolean; data?: Array<{ text: string }> };
       if (data.success) {
-        setSuggestions(data.data.map((s: any) => s.text));
+        setSuggestions((data.data ?? []).map(suggestion => suggestion.text));
       }
     } catch (error) {
       console.error('Suggestions failed:', error);
@@ -175,8 +182,8 @@ export default function SearchPage() {
       const response = await fetch(
         `${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'}/api/search/popular`
       );
-      const data = await response.json();
-      if (data.success) setPopularSearches(data.data);
+      const data = (await response.json()) as { success?: boolean; data?: string[] };
+      if (data.success) setPopularSearches(data.data ?? []);
     } catch (error) {
       console.error('Popular searches failed:', error);
     }
@@ -187,8 +194,8 @@ export default function SearchPage() {
       const response = await fetch(
         `${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'}/api/search/trending`
       );
-      const data = await response.json();
-      if (data.success) setTrendingCourses(data.data.courses || []);
+      const data = (await response.json()) as { success?: boolean; data?: { courses?: TrendingCourse[] } };
+      if (data.success) setTrendingCourses(data.data?.courses ?? []);
     } catch (error) {
       console.error('Trending courses failed:', error);
     }
@@ -237,18 +244,21 @@ export default function SearchPage() {
 
   useEffect(() => {
     if (initialQuery) {
+      // Fetching results updates state only after the asynchronous response.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       fetchResults();
     }
     fetchPopularSearches();
     fetchTrendingCourses();
+    // Search is triggered by URL query/filter changes, not every keystroke.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialQuery, initialType, initialCategory, initialLevel, initialPriceType, initialSort]);
 
   useEffect(() => {
     if (query.length >= 2) {
+      // Suggestions update state only after the asynchronous request resolves.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       fetchSuggestions(query);
-      setShowSuggestions(true);
-    } else {
-      setShowSuggestions(false);
     }
   }, [query]);
 
@@ -264,6 +274,8 @@ export default function SearchPage() {
       params.set('sort', sort);
       router.replace(`/search?${params.toString()}`, { scroll: false });
     }
+    // URL updates are driven by filter changes; query submission is handled by handleSearch.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [type, category, level, priceType, sort, router]);
 
   if (!initialQuery && !query) {
@@ -283,7 +295,7 @@ export default function SearchPage() {
                 ref={inputRef}
                 placeholder="What do you want to learn?"
                 value={query}
-                onChange={(e) => setQuery(e.target.value)}
+                onChange={(e) => { setQuery(e.target.value); setShowSuggestions(true); }}
                 onKeyDown={handleKeyDown}
                 onFocus={() => query.length >= 2 && setShowSuggestions(true)}
                 className="text-lg py-4 pr-12"
@@ -299,7 +311,7 @@ export default function SearchPage() {
               </Button>
             </div>
 
-            {showSuggestions && suggestions.length > 0 && (
+            {showSuggestions && query.length >= 2 && suggestions.length > 0 && (
               <div className="absolute z-50 w-full max-w-2xl mx-auto mt-2">
                 <Card className="overflow-hidden">
                   <ul className="py-2">
@@ -346,7 +358,7 @@ export default function SearchPage() {
               <div>
                 <h3 className="heading-4 mb-4 text-slate-900 dark:text-slate-50">Trending Courses</h3>
                 <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-                  {trendingCourses.slice(0, 6).map((course: any) => (
+                  {trendingCourses.slice(0, 6).map((course) => (
                     <Link key={course.id} href={`/courses/${course.slug}`} className="card-hover">
                       <div className="aspect-video bg-slate-100 dark:bg-slate-800 rounded-t-xl overflow-hidden">
                         {course.thumbnail ? (
@@ -357,8 +369,9 @@ export default function SearchPage() {
                               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
                             </svg>
                           </div>
-                        </div>
-                        <div className="p-4">
+                        )}
+                      </div>
+                      <div className="p-4">
                           <h4 className="font-semibold text-slate-900 dark:text-slate-50 line-clamp-1">{course.title}</h4>
                           <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">{course.category?.name}</p>
                         </div>
@@ -698,5 +711,13 @@ export default function SearchPage() {
 
       <Footer />
     </div>
+  );
+}
+
+export default function SearchPage() {
+  return (
+    <Suspense fallback={<main className="flex min-h-screen items-center justify-center text-slate-600">Loading search…</main>}>
+      <SearchPageContent />
+    </Suspense>
   );
 }

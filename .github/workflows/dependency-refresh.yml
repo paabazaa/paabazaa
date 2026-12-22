@@ -1,0 +1,66 @@
+name: Refresh Vulnerable PHP Dependencies
+# Re-run after adding the Sanctum token-table migration and fixing Paystack verification tests.
+
+on:
+  push:
+    branches:
+      - security/hardening-audit
+    paths:
+      - 'backend/composer.json'
+      - '.github/workflows/dependency-refresh.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout security branch
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup PHP 8.2
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: dom, curl, libxml, mbstring, zip, pcntl, pdo, sqlite, pdo_sqlite
+          coverage: none
+
+      - name: Resolve latest compatible patched dependencies
+        working-directory: backend
+        env:
+          COMPOSER_NO_SCRIPTS: '1'
+        run: composer update --with-all-dependencies --no-interaction --no-progress
+
+      - name: Validate refreshed lockfile
+        working-directory: backend
+        run: composer validate --strict
+
+      - name: Audit refreshed dependency set
+        working-directory: backend
+        run: composer audit --locked
+
+      - name: Configure Laravel test environment
+        working-directory: backend
+        run: |
+          cp .env.example .env
+          php artisan key:generate
+          php artisan package:discover --ansi
+
+      - name: Run backend security and regression tests
+        working-directory: backend
+        run: php artisan test
+
+      - name: Commit patched Composer lockfile
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add backend/composer.lock
+          if ! git diff --cached --quiet; then
+            git commit -m "Update PHP dependencies to patched releases"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          else
+            echo "Composer lockfile already contains the latest compatible versions."
+          fi

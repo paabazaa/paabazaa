@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - security/hardening-audit
   pull_request:
     branches:
       - main
@@ -34,13 +35,16 @@ jobs:
           coverage: none
 
       - name: Install Composer dependencies
-        run: composer install --prefer-dist --no-interaction --no-progress --working-directory=backend
+        working-directory: backend
+        run: composer install --prefer-dist --no-interaction --no-progress
 
       - name: Copy environment file
         run: cp backend/.env.example backend/.env
 
       - name: Generate app key
-        run: php artisan key:generate --working-directory=backend
+        working-directory: backend
+        run: php artisan key:generate
 
       - name: Execute tests
-        run: php artisan test --working-directory=backend
+        working-directory: backend
+        run: php artisan test

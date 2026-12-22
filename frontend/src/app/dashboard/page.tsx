@@ -26,6 +26,7 @@ interface Enrollment {
   last_lesson_id: number | null;
   last_accessed_at: string | null;
   enrolled_at: string;
+  completed_at?: string | null;
 }
 
 interface Certificate {
@@ -47,6 +48,7 @@ interface LearningPathEnrollment {
     thumbnail: string | null;
     difficulty: string;
     courses_count: number;
+    has_certificate?: boolean;
   };
   overall_progress: number;
   completed_courses_count: number;

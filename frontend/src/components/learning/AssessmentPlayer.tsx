@@ -18,6 +18,7 @@ interface Question {
   sort_order: number;
   metadata: Record<string, any> | null;
   is_required: boolean;
+  correct_answer?: any;
 }
 
 interface Assessment {
@@ -223,7 +224,7 @@ export function AssessmentPlayer({
                 <input
                   type="radio"
                   name={`question-${currentQuestion.id}`}
-                  value={option.value}
+                  value={String(option.value)}
                   checked={answer?.value === option.value}
                   onChange={() => handleAnswerChange(currentQuestion.id, { value: option.value })}
                   disabled={isReview}

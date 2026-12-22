@@ -11,6 +11,14 @@ permissions:
   id-token: write
 
 jobs:
+  backend-tests:
+    uses: ./.github/workflows/backend-tests.yml
+    secrets: inherit
+
+  frontend-ci:
+    uses: ./.github/workflows/frontend-ci.yml
+    secrets: inherit
+
   backend-deploy:
     runs-on: ubuntu-latest
     name: Deploy Backend

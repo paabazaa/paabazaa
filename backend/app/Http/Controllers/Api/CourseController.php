@@ -21,7 +21,7 @@ class CourseController extends Controller
     public function index(Request $request): JsonResponse
     {
         $query = Course::published()
-            ->with(['instructor', 'category', 'modules.lessons'])
+            ->with(['instructor', 'category'])
             ->withCount(['enrollments', 'reviews'])
             ->withAvg('reviews', 'rating');
 
@@ -70,6 +70,7 @@ class CourseController extends Controller
 
         $perPage = min($request->get('per_page', 12), 50);
         $courses = $query->paginate($perPage);
+        $courses->getCollection()->each(fn ($course) => $this->hidePublicInstructorEmail($course));
 
         return response()->json([
             'success' => true,
@@ -86,6 +87,7 @@ class CourseController extends Controller
             ->withAvg('reviews', 'rating')
             ->take(8)
             ->get();
+        $courses->each(fn ($course) => $this->hidePublicInstructorEmail($course));
 
         return response()->json([
             'success' => true,
@@ -109,6 +111,7 @@ class CourseController extends Controller
             ->withAvg('reviews', 'rating')
             ->limit($limit)
             ->get();
+        $courses->each(fn ($course) => $this->hidePublicInstructorEmail($course));
 
         return response()->json([
             'success' => true,
@@ -118,36 +121,50 @@ class CourseController extends Controller
 
     public function show(Course $course): JsonResponse
     {
-        if ($course->status !== 'published' && !$course->instructor_id === Auth::id() && !Auth::user()?->isAdmin()) {
+        $user = Auth::guard('sanctum')->user() ?? Auth::user();
+        $isOwnerOrAdmin = $user && ($user->isAdmin() || ($user->isInstructor() && (int) $course->instructor_id === (int) $user->id));
+
+        if ($course->status !== 'published' && !$isOwnerOrAdmin) {
             return response()->json([
                 'success' => false,
                 'message' => 'Course not found',
             ], 404);
         }
 
+        $enrollment = $user
+            ? Enrollment::where('user_id', $user->id)
+                ->where('course_id', $course->id)
+                ->whereIn('status', ['active', 'completed'])
+                ->first()
+            : null;
+        $isEnrolled = $enrollment !== null && $enrollment->hasAccess();
+        if (!$isEnrolled) {
+            $enrollment = null;
+        }
+        $canAccess = $isOwnerOrAdmin || $isEnrolled;
+
         $course->load([
-            'instructor.profile',
+            'instructor:id,name',
+            'instructor.profile:id,user_id,avatar,headline,bio,website,linkedin,twitter,github',
             'category',
-            'modules.lessons',
-            'assessments',
+            'modules.lessons' => function ($query) use ($isOwnerOrAdmin) {
+                if (!$isOwnerOrAdmin) {
+                    $query->where('is_published', true);
+                }
+            },
             'learningPaths',
         ]);
 
-        $course->loadCount(['enrollments', 'reviews']);
-        $course->loadAvg('reviews', 'rating');
-
-        // Check if user is enrolled
-        $isEnrolled = false;
-        $enrollment = null;
-        if (Auth::check()) {
-            $enrollment = Enrollment::where('user_id', Auth::id())
-                ->where('course_id', $course->id)
-                ->first();
-            $isEnrolled = $enrollment !== null;
+        if ($canAccess) {
+            $course->load('assessments');
+        } else {
+            $course->unsetRelation('assessments');
         }
 
-        // Check if user can access (enrolled, instructor, or admin)
-        $canAccess = $isEnrolled || (Auth::check() && ($course->instructor_id === Auth::id() || Auth::user()->isAdmin()));
+        $this->hidePublicInstructorEmail($course);
+        $this->sanitizeLessonContent($course->modules, $canAccess);
+        $course->loadCount(['enrollments', 'reviews']);
+        $course->loadAvg('reviews', 'rating');
 
         return response()->json([
             'success' => true,
@@ -162,17 +179,33 @@ class CourseController extends Controller
 
     public function curriculum(Course $course): JsonResponse
     {
-        if ($course->status !== 'published' && !$course->instructor_id === Auth::id() && !Auth::user()?->isAdmin()) {
+        $user = Auth::guard('sanctum')->user() ?? Auth::user();
+        $isOwnerOrAdmin = $user && ($user->isAdmin() || ($user->isInstructor() && (int) $course->instructor_id === (int) $user->id));
+
+        if ($course->status !== 'published' && !$isOwnerOrAdmin) {
             return response()->json([
                 'success' => false,
                 'message' => 'Course not found',
             ], 404);
         }
 
+        $enrollment = $user ? Enrollment::where('user_id', $user->id)
+            ->where('course_id', $course->id)
+            ->whereIn('status', ['active', 'completed'])
+            ->first() : null;
+        $enrolled = $enrollment !== null && $enrollment->hasAccess();
+        $canAccess = $isOwnerOrAdmin || $enrolled;
+
         $modules = $course->modules()
-            ->with('lessons')
+            ->with(['lessons' => function ($query) use ($isOwnerOrAdmin) {
+                if (!$isOwnerOrAdmin) {
+                    $query->where('is_published', true);
+                }
+            }])
             ->orderBy('sort_order')
             ->get();
+
+        $this->sanitizeLessonContent($modules, $canAccess);
 
         return response()->json([
             'success' => true,
@@ -180,12 +213,33 @@ class CourseController extends Controller
         ]);
     }
 
+    private function sanitizeLessonContent($modules, bool $canAccess): void
+    {
+        foreach ($modules as $module) {
+            foreach ($module->lessons as $lesson) {
+                if (!$canAccess && !$lesson->is_free_preview) {
+                    $lesson->makeHidden([
+                        'content',
+                        'video_url',
+                        'video_provider',
+                        'video_duration_seconds',
+                        'resources',
+                        'transcript',
+                    ]);
+                }
+            }
+        }
+    }
+
     public function reviews(Course $course, Request $request): JsonResponse
     {
-        $query = $course->reviews()->with('user.profile')->latest();
+        $query = $course->reviews()->with(['user:id,name', 'user.profile:id,user_id,avatar,headline'])->latest();
 
         $perPage = min($request->get('per_page', 10), 50);
         $reviews = $query->paginate($perPage);
+        $reviews->getCollection()->each(function ($review) {
+            $review->user?->makeHidden(['email', 'remember_token', 'admin_mfa_secret']);
+        });
 
         return response()->json([
             'success' => true,
@@ -777,4 +831,11 @@ class CourseController extends Controller
             'data' => $course,
         ]);
     }
+    private function hidePublicInstructorEmail(Course $course): void
+    {
+        if ($course->relationLoaded('instructor') && $course->instructor) {
+            $course->instructor->makeHidden(['email', 'remember_token', 'admin_mfa_secret']);
+        }
+    }
+
 }

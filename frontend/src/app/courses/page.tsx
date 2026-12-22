@@ -34,6 +34,7 @@ interface Course {
 
 interface Category {
   id: number;
+  children?: Category[];
   name: string;
   slug: string;
   courses_count: number;

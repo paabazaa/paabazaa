@@ -23,6 +23,8 @@ class User extends Authenticatable implements MustVerifyEmail
     protected $hidden = [
         'password',
         'remember_token',
+        'admin_mfa_secret',
+        'admin_mfa_recovery_codes',
     ];
 
     protected function casts(): array
@@ -31,6 +33,10 @@ class User extends Authenticatable implements MustVerifyEmail
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'is_active' => 'boolean',
+            'admin_mfa_enabled' => 'boolean',
+            'admin_mfa_secret' => 'encrypted',
+            'admin_mfa_recovery_codes' => 'array',
+            'admin_mfa_last_used_counter' => 'integer',
         ];
     }
 
@@ -101,7 +107,11 @@ class User extends Authenticatable implements MustVerifyEmail
 
     public function activeSubscription()
     {
-        return $this->hasOne(UserSubscription::class)->where('status', 'active');
+        return $this->hasOne(UserSubscription::class)
+            ->whereIn('status', ['active', 'trialing'])
+            ->where(function ($query) {
+                $query->whereNull('current_period_end')->orWhere('current_period_end', '>', now());
+            });
     }
 
     public function reviews()

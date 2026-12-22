@@ -8,6 +8,7 @@ use App\Models\Role;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rules\Password;
@@ -21,6 +22,8 @@ class AuthController extends Controller
             'name' => 'required|string|max:255',
             'email' => 'required|string|email|max:255|unique:users',
             'password' => ['required', 'confirmed', Password::defaults()],
+            'timezone' => 'sometimes|nullable|timezone',
+            'language' => 'sometimes|nullable|string|max:10',
         ]);
 
         if ($validator->fails()) {
@@ -47,15 +50,14 @@ class AuthController extends Controller
             'language' => $request->language ?? 'en',
         ]);
 
-        $token = $user->createToken('auth-token')->plainTextToken;
+        $user->sendEmailVerificationNotification();
 
         return response()->json([
             'success' => true,
-            'message' => 'Registration successful',
+            'message' => 'Registration successful. Please verify your email before signing in.',
+            'requires_verification' => true,
             'data' => [
                 'user' => $user->load('role', 'profile'),
-                'token' => $token,
-                'token_type' => 'Bearer',
             ],
         ], 201);
     }
@@ -66,6 +68,8 @@ class AuthController extends Controller
             'email' => 'required|string|email',
             'password' => 'required|string',
             'remember' => 'sometimes|boolean',
+            'otp' => 'sometimes|string|digits:6',
+            'recovery_code' => 'sometimes|string|max:64',
         ]);
 
         if ($validator->fails()) {
@@ -94,6 +98,7 @@ class AuthController extends Controller
         }
 
         if (!$user->hasVerifiedEmail()) {
+            Auth::logout();
             return response()->json([
                 'success' => false,
                 'message' => 'Please verify your email address',
@@ -101,16 +106,46 @@ class AuthController extends Controller
             ], 403);
         }
 
+        if ($user->isAdmin() && $user->admin_mfa_enabled) {
+            $otp = (string) $request->input('otp', '');
+            $recoveryCode = (string) $request->input('recovery_code', '');
+            $mfaValid = $otp !== ''
+                ? $this->consumeTotp($user, $otp)
+                : ($recoveryCode !== '' && $this->consumeRecoveryCode($user, $recoveryCode));
+
+            if (!$mfaValid) {
+                Auth::logout();
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Administrator authenticator code is required or invalid',
+                    'requires_mfa' => true,
+                ], 403);
+            }
+        }
+
+        // Regenerate any stateful session ID after successful credential + MFA verification.
+        if ($request->hasSession()) {
+            $request->session()->regenerate();
+        }
+
         // Revoke old tokens if not remember me
         if (!$request->boolean('remember')) {
             $user->tokens()->delete();
         }
 
-        $token = $user->createToken('auth-token')->plainTextToken;
+        $adminSetupRequired = $user->isAdmin() && !$user->admin_mfa_enabled;
+        $abilities = $adminSetupRequired
+            ? ['mfa:setup']
+            : ($user->isAdmin() ? ['admin:access'] : ['*']);
+
+        $token = $user->createToken('auth-token', $abilities)->plainTextToken;
 
         return response()->json([
             'success' => true,
-            'message' => 'Login successful',
+            'message' => $adminSetupRequired
+                ? 'Administrator MFA setup is required before accessing administrator features.'
+                : 'Login successful',
+            'requires_mfa_setup' => $adminSetupRequired,
             'data' => [
                 'user' => $user->load('role', 'profile'),
                 'token' => $token,
@@ -123,6 +158,12 @@ class AuthController extends Controller
     {
         $request->user()->currentAccessToken()->delete();
 
+        if ($request->hasSession()) {
+            Auth::logout();
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
+        }
+
         return response()->json([
             'success' => true,
             'message' => 'Logged out successfully',
@@ -132,6 +173,12 @@ class AuthController extends Controller
     public function logoutAll(Request $request): JsonResponse
     {
         $request->user()->tokens()->delete();
+
+        if ($request->hasSession()) {
+            Auth::logout();
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
+        }
 
         return response()->json([
             'success' => true,
@@ -157,16 +204,19 @@ class AuthController extends Controller
             'timezone' => 'sometimes|string|max:50',
             'language' => 'sometimes|string|max:10',
             'headline' => 'sometimes|string|max:255',
-            'bio' => 'sometimes|string',
+            'bio' => 'sometimes|string|max:5000',
             'website' => 'sometimes|url|max:255',
             'linkedin' => 'sometimes|string|max:255',
             'twitter' => 'sometimes|string|max:255',
             'github' => 'sometimes|string|max:255',
             'location' => 'sometimes|string|max:255',
             'date_of_birth' => 'sometimes|date|before:today',
-            'skills' => 'sometimes|array',
-            'interests' => 'sometimes|array',
-            'learning_goals' => 'sometimes|array',
+            'skills' => 'sometimes|array|max:100',
+            'skills.*' => 'string|max:100',
+            'interests' => 'sometimes|array|max:100',
+            'interests.*' => 'string|max:100',
+            'learning_goals' => 'sometimes|array|max:50',
+            'learning_goals.*' => 'string|max:255',
         ]);
 
         if ($validator->fails()) {
@@ -178,8 +228,16 @@ class AuthController extends Controller
         }
 
         $user = $request->user();
+        $emailChanged = $request->has('email') && $request->input('email') !== $user->email;
         $user->fill($request->only(['name', 'email']));
+        if ($emailChanged) {
+            $user->email_verified_at = null;
+        }
         $user->save();
+        if ($emailChanged) {
+            $user->tokens()->delete();
+            $user->sendEmailVerificationNotification();
+        }
 
         $profile = $user->profile;
         if (!$profile) {
@@ -286,9 +344,13 @@ class AuthController extends Controller
         ]);
     }
 
-    public function verifyEmail(Request $request): JsonResponse
+    public function verifyEmail(Request $request, string $id, string $hash): JsonResponse
     {
-        $user = $request->user();
+        $user = User::find($id);
+
+        if (!$user || !hash_equals(sha1($user->getEmailForVerification()), $hash)) {
+            return response()->json(['success' => false, 'message' => 'Invalid verification link'], 403);
+        }
 
         if ($user->hasVerifiedEmail()) {
             return response()->json([
@@ -313,7 +375,7 @@ class AuthController extends Controller
     public function forgotPassword(Request $request): JsonResponse
     {
         $validator = Validator::make($request->all(), [
-            'email' => 'required|string|email|exists:users,email',
+            'email' => 'required|string|email|max:255',
         ]);
 
         if ($validator->fails()) {
@@ -328,9 +390,14 @@ class AuthController extends Controller
             $request->only('email')
         );
 
-        return $status === \Password::RESET_LINK_SENT
-            ? response()->json(['success' => true, 'message' => 'Reset link sent to your email'])
-            : response()->json(['success' => false, 'message' => 'Unable to send reset link'], 500);
+        if (in_array($status, [\Password::RESET_LINK_SENT, \Password::INVALID_USER], true)) {
+            return response()->json([
+                'success' => true,
+                'message' => 'If the account exists, password reset instructions will be sent to its email address.',
+            ]);
+        }
+
+        return response()->json(['success' => false, 'message' => 'Unable to process the password reset request'], 500);
     }
 
     public function resetPassword(Request $request): JsonResponse
@@ -364,4 +431,193 @@ class AuthController extends Controller
             ? response()->json(['success' => true, 'message' => 'Password reset successfully'])
             : response()->json(['success' => false, 'message' => 'Invalid or expired token'], 422);
     }
+
+    public function setupAdminMfa(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        if (!$user->isAdmin()) {
+            return response()->json(['success' => false, 'message' => 'Forbidden'], 403);
+        }
+
+        if ($user->admin_mfa_enabled) {
+            $validator = Validator::make($request->all(), ['current_otp' => 'required|digits:6']);
+            if ($validator->fails() || !$this->consumeTotp($user, (string) $request->input('current_otp'))) {
+                return response()->json(['success' => false, 'message' => 'Current authenticator code is required to rotate MFA'], 422);
+            }
+
+            // An authenticated rotation deliberately replaces the old secret and recovery codes.
+            $secret = $this->base32Encode(random_bytes(20));
+            $user->admin_mfa_secret = $secret;
+            $user->admin_mfa_last_used_counter = null;
+            $user->admin_mfa_recovery_codes = null;
+            $user->admin_mfa_enabled = false;
+            $user->save();
+        } elseif ($user->admin_mfa_secret) {
+            // Keep an unconfirmed setup secret stable across page refreshes/retries.
+            $secret = $user->admin_mfa_secret;
+        } else {
+            $secret = $this->base32Encode(random_bytes(20));
+            $user->admin_mfa_secret = $secret;
+            $user->admin_mfa_last_used_counter = null;
+            $user->admin_mfa_recovery_codes = null;
+            $user->admin_mfa_enabled = false;
+            $user->save();
+        }
+
+        $label = rawurlencode(config('app.name', 'Learning Platform') . ':' . $user->email);
+        $issuer = rawurlencode(config('app.name', 'Learning Platform'));
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Scan the authenticator URI and confirm with a current code. This secret is shown only during setup.',
+            'data' => [
+                'secret' => $secret,
+                'otpauth_uri' => "otpauth://totp/{$label}?secret={$secret}&issuer={$issuer}&algorithm=SHA1&digits=6&period=30",
+            ],
+        ]);
+    }
+
+    public function confirmAdminMfa(Request $request): JsonResponse
+    {
+        $validator = Validator::make($request->all(), ['otp' => 'required|digits:6']);
+        if ($validator->fails()) {
+            return response()->json(['success' => false, 'message' => 'A six-digit authenticator code is required'], 422);
+        }
+
+        $user = $request->user();
+        if (!$user->isAdmin() || !$user->admin_mfa_secret || !$this->consumeTotp($user, (string) $request->otp)) {
+            return response()->json(['success' => false, 'message' => 'Invalid MFA setup code'], 422);
+        }
+
+        $recoveryCodes = collect(range(1, 8))
+            ->map(fn () => strtoupper(bin2hex(random_bytes(6))))
+            ->all();
+
+        $user->admin_mfa_recovery_codes = array_map(
+            fn (string $code) => Hash::make($code),
+            $recoveryCodes
+        );
+        $user->admin_mfa_enabled = true;
+        $user->save();
+
+        $token = $user->currentAccessToken();
+        if ($token instanceof PersonalAccessToken) {
+            $token->forceFill(['abilities' => ['admin:access']])->save();
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Administrator MFA enabled. Store these one-time recovery codes securely; they will not be shown again.',
+            'data' => ['recovery_codes' => $recoveryCodes],
+        ]);
+    }
+
+    private function consumeRecoveryCode(User $user, string $code): bool
+    {
+        $normalized = strtoupper(preg_replace('/[^A-F0-9]/i', '', $code) ?? '');
+        if (!preg_match('/^[A-F0-9]{12}$/', $normalized)) {
+            return false;
+        }
+
+        return DB::transaction(function () use ($user, $normalized) {
+            $lockedUser = User::whereKey($user->id)->lockForUpdate()->first();
+            if (!$lockedUser || !$lockedUser->admin_mfa_enabled) {
+                return false;
+            }
+
+            $codes = $lockedUser->admin_mfa_recovery_codes ?? [];
+            foreach ($codes as $index => $hash) {
+                if (Hash::check($normalized, $hash)) {
+                    unset($codes[$index]);
+                    $lockedUser->admin_mfa_recovery_codes = array_values($codes);
+                    $lockedUser->save();
+                    $user->admin_mfa_recovery_codes = array_values($codes);
+                    return true;
+                }
+            }
+
+            return false;
+        });
+    }
+
+    private function consumeTotp(User $user, string $code): bool
+    {
+        if (!preg_match('/^\\d{6}$/', $code)) return false;
+
+        return DB::transaction(function () use ($user, $code) {
+            $lockedUser = User::whereKey($user->id)->lockForUpdate()->first();
+            if (!$lockedUser || !$lockedUser->admin_mfa_secret) return false;
+
+            $counter = $this->matchingTotpCounter($lockedUser->admin_mfa_secret, $code);
+            $lastCounter = $lockedUser->admin_mfa_last_used_counter;
+
+            if ($counter === null || ($lastCounter !== null && $counter <= (int) $lastCounter)) {
+                return false;
+            }
+
+            $lockedUser->admin_mfa_last_used_counter = $counter;
+            $lockedUser->save();
+            $user->admin_mfa_last_used_counter = $counter;
+
+            return true;
+        });
+    }
+
+    private function matchingTotpCounter(string $base32Secret, string $code): ?int
+    {
+        $secret = $this->base32Decode($base32Secret);
+        if ($secret === '') return null;
+
+        $counter = (int) floor(time() / 30);
+        for ($offset = -1; $offset <= 1; $offset++) {
+            $value = $counter + $offset;
+            if ($value < 0) continue;
+
+            $binaryCounter = pack('N2', ($value >> 32) & 0xffffffff, $value & 0xffffffff);
+            $hash = hash_hmac('sha1', $binaryCounter, $secret, true);
+            $index = ord($hash[19]) & 0x0f;
+            $number = ((ord($hash[$index]) & 0x7f) << 24)
+                | ((ord($hash[$index + 1]) & 0xff) << 16)
+                | ((ord($hash[$index + 2]) & 0xff) << 8)
+                | (ord($hash[$index + 3]) & 0xff);
+
+            if (hash_equals(str_pad((string) ($number % 1000000), 6, '0', STR_PAD_LEFT), $code)) {
+                return $value;
+            }
+        }
+
+        return null;
+    }
+
+    private function base32Encode(string $data): string
+    {
+        $alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+        $bits = '';
+        foreach (str_split($data) as $character) {
+            $bits .= str_pad(decbin(ord($character)), 8, '0', STR_PAD_LEFT);
+        }
+        $encoded = '';
+        foreach (str_split($bits, 5) as $chunk) {
+            if (strlen($chunk) === 5) $encoded .= $alphabet[bindec($chunk)];
+        }
+        return $encoded;
+    }
+
+    private function base32Decode(string $encoded): string
+    {
+        $alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+        $encoded = strtoupper(rtrim($encoded, '='));
+        $bits = '';
+        foreach (str_split($encoded) as $character) {
+            $position = strpos($alphabet, $character);
+            if ($position === false) return '';
+            $bits .= str_pad(decbin($position), 5, '0', STR_PAD_LEFT);
+        }
+        $decoded = '';
+        foreach (str_split($bits, 8) as $chunk) {
+            if (strlen($chunk) === 8) $decoded .= chr(bindec($chunk));
+        }
+        return $decoded;
+    }
+
 }

@@ -1,11 +1,9 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
+import { api } from '@/lib/api';
 import { Button } from '@/components/ui/Button';
-import { Input } from '@/components/ui/Input';
-import { Select } from '@/components/ui/Select';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
-import { Badge } from '@/components/ui/Badge';
 
 interface PaymentFormProps {
   amount: number;
@@ -17,6 +15,57 @@ interface PaymentFormProps {
   onClose: () => void;
 }
 
+interface CheckoutData {
+  payment: { payment_reference: string; status: string };
+  payment_intent?: string | null;
+  publishable_key?: string | null;
+  redirect_url?: string | null;
+}
+
+interface StripeElementsInstance {
+  create(type: 'payment'): { mount(selector: string): void; unmount(): void };
+}
+
+interface StripeInstance {
+  elements(options: { clientSecret: string }): StripeElementsInstance;
+  confirmPayment(options: {
+    elements: StripeElementsInstance;
+    confirmParams: { return_url: string };
+    redirect: 'if_required';
+  }): Promise<{ error?: { message?: string }; paymentIntent?: { status: string } }>;
+}
+
+declare global {
+  interface Window {
+    Stripe?: (publishableKey: string) => StripeInstance;
+  }
+}
+
+let stripeScriptPromise: Promise<void> | null = null;
+
+function loadStripeJs(): Promise<void> {
+  if (typeof window === 'undefined') return Promise.reject(new Error('Payments are only available in a browser.'));
+  if (window.Stripe) return Promise.resolve();
+  if (!stripeScriptPromise) {
+    stripeScriptPromise = new Promise((resolve, reject) => {
+      const existing = document.querySelector<HTMLScriptElement>('script[data-stripe-js]');
+      if (existing) {
+        existing.addEventListener('load', () => resolve(), { once: true });
+        existing.addEventListener('error', () => reject(new Error('Unable to load the secure payment form.')), { once: true });
+        return;
+      }
+      const script = document.createElement('script');
+      script.src = 'https://js.stripe.com/v3/';
+      script.async = true;
+      script.dataset.stripeJs = 'true';
+      script.onload = () => resolve();
+      script.onerror = () => reject(new Error('Unable to load the secure payment form.'));
+      document.head.appendChild(script);
+    });
+  }
+  return stripeScriptPromise;
+}
+
 export function PaymentForm({
   amount,
   currency,
@@ -26,320 +75,187 @@ export function PaymentForm({
   onError,
   onClose,
 }: PaymentFormProps) {
-  const [step, setStep] = useState<'method' | 'card' | 'paystack' | 'processing'>('method');
-  const [selectedMethod, setSelectedMethod] = useState<'card' | 'paystack' | 'mobile_money'>('card');
+  const [method, setMethod] = useState<'stripe' | 'paystack'>('stripe');
   const [processing, setProcessing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [paymentReference, setPaymentReference] = useState<string | null>(null);
+  const [stripeElements, setStripeElements] = useState<StripeElementsInstance | null>(null);
+  const [stripe, setStripe] = useState<StripeInstance | null>(null);
+  const [paymentElementMounted, setPaymentElementMounted] = useState(false);
 
-  // Card form state
-  const [cardData, setCardData] = useState({
-    name: '',
-    number: '',
-    expiry: '',
-    cvc: '',
-  });
+  const formattedAmount = new Intl.NumberFormat('en-US', {
+    style: 'currency',
+    currency,
+  }).format(amount);
 
-  // Paystack/Mobile Money form state
-  const [paystackData, setPaystackData] = useState({
-    email: '',
-    phone: '',
-    provider: 'mtn',
-  });
-
-  const formatCardNumber = (value: string) => {
-    const digits = value.replace(/\D/g, '');
-    const groups = digits.match(/.{1,4}/g) || [];
-    return groups.join(' ');
-  };
-
-  const formatExpiry = (value: string) => {
-    const digits = value.replace(/\D/g, '');
-    if (digits.length >= 2) {
-      return `${digits.slice(0, 2)}/${digits.slice(2, 4)}`;
-    }
-    return digits;
-  };
-
-  const validateCard = () => {
-    if (!cardData.name.trim()) return 'Cardholder name is required';
-    if (cardData.number.replace(/\s/g, '').length < 15) return 'Invalid card number';
-    if (!/^\d{2}\/\d{2}$/.test(cardData.expiry)) return 'Invalid expiry date (MM/YY)';
-    if (cardData.cvc.length < 3) return 'Invalid CVC';
-    return null;
-  };
-
-  const handleCardSubmit = async () => {
-    const validationError = validateCard();
-    if (validationError) {
-      setError(validationError);
-      return;
+  const initializeCheckout = async () => {
+    if (!courseId && !learningPathId) {
+      throw new Error('A course or learning path must be selected.');
     }
 
+    const response = await api.post<CheckoutData>('/payments/checkout', {
+      course_id: courseId,
+      learning_path_id: learningPathId,
+      payment_method: method,
+    });
+
+    if (!response.success || !response.data?.payment?.payment_reference) {
+      throw new Error(response.message || 'The payment provider could not initialize checkout.');
+    }
+
+    return response.data;
+  };
+
+  const handleStripeInitialize = async () => {
     setProcessing(true);
     setError(null);
 
     try {
-      // In production, this would integrate with Stripe.js
-      // For now, simulate payment processing
-      await new Promise(resolve => setTimeout(resolve, 2000));
+      const checkout = await initializeCheckout();
+      if (!checkout.payment_intent || !checkout.publishable_key) {
+        throw new Error('Stripe did not return the required secure payment details.');
+      }
 
-      const paymentReference = `PAY_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
-      onSuccess(paymentReference);
+      await loadStripeJs();
+      if (!window.Stripe) throw new Error('Stripe.js did not initialize.');
+
+      const stripeClient = window.Stripe(checkout.publishable_key);
+      const elements = stripeClient.elements({ clientSecret: checkout.payment_intent });
+      const element = elements.create('payment');
+
+      setPaymentReference(checkout.payment.payment_reference);
+      setStripe(stripeClient);
+      setStripeElements(elements);
+
+      window.setTimeout(() => {
+        element.mount('#stripe-payment-element');
+        setPaymentElementMounted(true);
+      }, 0);
     } catch (err) {
-      setError('Payment failed. Please try again.');
+      const message = err instanceof Error ? err.message : 'Unable to initialize card payment.';
+      setError(message);
+      onError(message);
     } finally {
       setProcessing(false);
     }
   };
 
-  const handlePaystackSubmit = async () => {
-    if (!paystackData.email || !paystackData.phone) {
-      setError('Email and phone number are required');
-      return;
-    }
+  const handleStripeConfirm = async () => {
+    if (!stripe || !stripeElements || !paymentReference) return;
 
     setProcessing(true);
     setError(null);
-
     try {
-      // In production, this would integrate with Paystack inline.js
-      await new Promise(resolve => setTimeout(resolve, 2000));
+      const returnUrl = new URL('/payment/callback', window.location.origin);
+      returnUrl.searchParams.set('reference', paymentReference);
+      const result = await stripe.confirmPayment({
+        elements: stripeElements,
+        confirmParams: { return_url: returnUrl.toString() },
+        redirect: 'if_required',
+      });
 
-      const paymentReference = `PAY_PS_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
-      onSuccess(paymentReference);
+      if (result.error) {
+        throw new Error(result.error.message || 'The card payment could not be confirmed.');
+      }
+
+      if (result.paymentIntent?.status === 'succeeded') {
+        // The browser result is not authoritative; only the server's webhook-verified status may trigger success.
+        try {
+          const verification = await api.get<{ status: string }>(
+            `/payments/by-reference/${encodeURIComponent(paymentReference)}`,
+          );
+          if (verification.data?.status === 'completed') {
+            onSuccess(paymentReference);
+          }
+        } catch {
+          // The callback page continues polling the server until the webhook is processed.
+        }
+      }
+      window.location.assign(returnUrl.toString());
     } catch (err) {
-      setError('Payment failed. Please try again.');
+      const message = err instanceof Error ? err.message : 'Payment confirmation failed.';
+      setError(message);
+      onError(message);
     } finally {
       setProcessing(false);
     }
   };
 
-  const handleMobileMoneySubmit = async () => {
-    if (!paystackData.phone || !paystackData.provider) {
-      setError('Phone number and provider are required');
-      return;
-    }
-
+  const handlePaystack = async () => {
     setProcessing(true);
     setError(null);
-
     try {
-      // In production, this would integrate with Paystack Mobile Money
-      await new Promise(resolve => setTimeout(resolve, 2000));
-
-      const paymentReference = `PAY_MM_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
-      onSuccess(paymentReference);
+      const checkout = await initializeCheckout();
+      if (!checkout.redirect_url) {
+        throw new Error('Paystack did not return a secure checkout URL.');
+      }
+      window.location.assign(checkout.redirect_url);
     } catch (err) {
-      setError('Payment failed. Please try again.');
-    } finally {
+      const message = err instanceof Error ? err.message : 'Unable to initialize Paystack checkout.';
+      setError(message);
+      onError(message);
       setProcessing(false);
     }
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
-      <Card className="w-full max-w-md max-h-[90vh] overflow-y-auto">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+      <Card className="max-h-[90vh] w-full max-w-md overflow-y-auto">
         <CardHeader className="flex flex-row items-center justify-between">
-          <CardTitle>Payment</CardTitle>
-          <Button variant="ghost" size="sm" onClick={onClose}>
-            <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-            </svg>
-          </Button>
+          <CardTitle>Secure payment</CardTitle>
+          <Button variant="ghost" size="sm" onClick={onClose} disabled={processing}>Close</Button>
         </CardHeader>
 
-        <CardContent>
-          {/* Amount Display */}
-          <div className="mb-6 p-4 bg-slate-50 dark:bg-slate-800/50 rounded-lg">
-            <p className="text-sm text-slate-500 dark:text-slate-400 mb-1">Amount to Pay</p>
-            <p className="text-2xl font-bold text-slate-900 dark:text-slate-100">
-              {new Intl.NumberFormat('en-US', { style: 'currency', currency }).format(amount)}
-            </p>
-            {courseId && <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">Course enrollment</p>}
-            {learningPathId && <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">Learning path enrollment</p>}
+        <CardContent className="space-y-5">
+          <div className="rounded-lg bg-slate-50 p-4 dark:bg-slate-800/50">
+            <p className="mb-1 text-sm text-slate-500 dark:text-slate-400">Amount displayed for reference</p>
+            <p className="text-2xl font-bold text-slate-900 dark:text-slate-100">{formattedAmount}</p>
+            {courseId && <p className="mt-1 text-sm text-slate-500">Course enrollment</p>}
+            {learningPathId && <p className="mt-1 text-sm text-slate-500">Learning path enrollment</p>}
+            <p className="mt-2 text-xs text-slate-500">The server calculates and verifies the final payable amount.</p>
           </div>
 
           {error && (
-            <div className="mb-4 p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg text-red-700 dark:text-red-400 text-sm">
+            <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700 dark:border-red-800 dark:bg-red-900/20 dark:text-red-300">
               {error}
             </div>
           )}
 
-          {/* Step 1: Payment Method Selection */}
-          {step === 'method' && (
-            <div className="space-y-3">
-              <p className="text-sm text-slate-600 dark:text-slate-400">Choose your payment method</p>
+          {!paymentReference && (
+            <>
+              <fieldset className="space-y-3">
+                <legend className="text-sm font-medium text-slate-700 dark:text-slate-200">Choose a payment provider</legend>
+                <label className="flex cursor-pointer items-center gap-3 rounded-lg border p-3">
+                  <input type="radio" name="payment-provider" checked={method === 'stripe'} onChange={() => setMethod('stripe')} />
+                  <span>
+                    <span className="block font-medium">Credit or debit card</span>
+                    <span className="block text-sm text-slate-500">Secure card entry powered by Stripe</span>
+                  </span>
+                </label>
+                <label className="flex cursor-pointer items-center gap-3 rounded-lg border p-3">
+                  <input type="radio" name="payment-provider" checked={method === 'paystack'} onChange={() => setMethod('paystack')} />
+                  <span>
+                    <span className="block font-medium">Paystack</span>
+                    <span className="block text-sm text-slate-500">Available payment methods shown by Paystack</span>
+                  </span>
+                </label>
+              </fieldset>
 
-              <Button
-                variant="outline"
-                className="w-full justify-start gap-4"
-                onClick={() => { setSelectedMethod('card'); setStep('card'); }}
-              >
-                <div className="flex items-center gap-3 w-full">
-                  <div className="h-10 w-10 rounded-lg bg-primary-100 flex items-center justify-center text-primary-600 dark:bg-primary-900/30 dark:text-primary-400">
-                    <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" />
-                    </svg>
-                  </div>
-                  <div>
-                    <p className="font-medium text-slate-900 dark:text-slate-100">Credit / Debit Card</p>
-                    <p className="text-sm text-slate-500 dark:text-slate-400">Visa, Mastercard, Amex</p>
-                  </div>
-                </div>
+              <Button className="w-full" onClick={method === 'stripe' ? handleStripeInitialize : handlePaystack} disabled={processing}>
+                {processing ? 'Connecting securely…' : method === 'stripe' ? 'Continue to secure card form' : 'Continue to Paystack'}
               </Button>
-
-              <Button
-                variant="outline"
-                className="w-full justify-start gap-4"
-                onClick={() => { setSelectedMethod('paystack'); setStep('paystack'); }}
-              >
-                <div className="flex items-center gap-3 w-full">
-                  <div className="h-10 w-10 rounded-lg bg-green-100 flex items-center justify-center text-green-600 dark:bg-green-900/30 dark:text-green-400">
-                    <svg className="h-5 w-5" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                      <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 17.93c-3.95-.49-7-3.85-7-7.93 0-.62.08-1.21.21-1.79L9 15v1c0 1.1.9 2 2 2v1.93zm6.9-2.54c-.26-.81-1-1.39-1.9-1.39h-1v-3c0-.55-.45-1-1-1H8v-2h2c.55 0 1-.45 1-1V7h2c1.1 0 2-.9 2-2V4.1c0-.89.71-1.61 1.6-1.61 1.18 0 2.14.98 2.14 2.18 0 1.32-.81 2.34-1.82 2.5v.9c0 .55.45 1 1 1h1v3.9c0 .55.45 1 1 1h1c1.1 0 2 .9 2 2v4.93z" />
-                    </svg>
-                  </div>
-                  <div>
-                    <p className="font-medium text-slate-900 dark:text-slate-100">Paystack</p>
-                    <p className="text-sm text-slate-500 dark:text-slate-400">Bank transfer, Card, USSD</p>
-                  </div>
-                </div>
-              </Button>
-
-              <Button
-                variant="outline"
-                className="w-full justify-start gap-4"
-                onClick={() => { setSelectedMethod('mobile_money'); setStep('paystack'); }}
-              >
-                <div className="flex items-center gap-3 w-full">
-                  <div className="h-10 w-10 rounded-lg bg-yellow-100 flex items-center justify-center text-yellow-600 dark:bg-yellow-900/30 dark:text-yellow-400">
-                    <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z" />
-                    </svg>
-                  </div>
-                  <div>
-                    <p className="font-medium text-slate-900 dark:text-slate-100">Mobile Money</p>
-                    <p className="text-sm text-slate-500 dark:text-slate-400">MTN, Vodafone, AirtelTigo</p>
-                  </div>
-                </div>
-              </Button>
-            </div>
+            </>
           )}
 
-          {/* Step 2: Card Payment */}
-          {step === 'card' && (
+          {paymentReference && (
             <div className="space-y-4">
-              <Button variant="ghost" size="sm" onClick={() => setStep('method')} className="w-full justify-start">
-                ← Back
+              <div id="stripe-payment-element" className="min-h-16 rounded-lg border p-3" />
+              <Button className="w-full" onClick={handleStripeConfirm} disabled={processing || !paymentElementMounted}>
+                {processing ? 'Confirming…' : 'Pay securely'}
               </Button>
-
-              <Input
-                label="Cardholder Name"
-                placeholder="John Doe"
-                value={cardData.name}
-                onChange={(e) => setCardData({ ...cardData, name: e.target.value })}
-              />
-
-              <Input
-                label="Card Number"
-                placeholder="1234 5678 9012 3456"
-                value={cardData.number}
-                onChange={(e) => setCardData({ ...cardData, number: formatCardNumber(e.target.value) })}
-                maxLength={19}
-              />
-
-              <div className="grid grid-cols-2 gap-4">
-                <Input
-                  label="Expiry (MM/YY)"
-                  placeholder="MM/YY"
-                  value={cardData.expiry}
-                  onChange={(e) => setCardData({ ...cardData, expiry: formatExpiry(e.target.value) })}
-                  maxLength={5}
-                />
-                <Input
-                  label="CVC"
-                  placeholder="123"
-                  value={cardData.cvc}
-                  onChange={(e) => setCardData({ ...cardData, cvc: e.target.value.replace(/\D/g, '').slice(0, 4) })}
-                  type="password"
-                  maxLength={4}
-                />
-              </div>
-
-              <Button
-                className="w-full"
-                onClick={handleCardSubmit}
-                disabled={processing}
-              >
-                {processing ? 'Processing...' : `Pay ${new Intl.NumberFormat('en-US', { style: 'currency', currency }).format(amount)}`}
-              </Button>
-
-              <p className="text-center text-xs text-slate-500 dark:text-slate-400">
-                Secured by Stripe. We don't store your card details.
+              <p className="text-center text-xs text-slate-500">
+                Card details are collected by Stripe Elements and are not sent to this application.
               </p>
-            </div>
-          )}
-
-          {/* Step 3: Paystack / Mobile Money */}
-          {step === 'paystack' && (
-            <div className="space-y-4">
-              <Button variant="ghost" size="sm" onClick={() => setStep('method')} className="w-full justify-start">
-                ← Back
-              </Button>
-
-              <p className="text-sm text-slate-600 dark:text-slate-400">
-                {selectedMethod === 'paystack' ? 'Pay with Paystack (Card, Bank Transfer, USSD)' : 'Pay with Mobile Money'}
-              </p>
-
-              <Input
-                label="Email Address"
-                placeholder="you@example.com"
-                type="email"
-                value={paystackData.email}
-                onChange={(e) => setPaystackData({ ...paystackData, email: e.target.value })}
-              />
-
-              <Input
-                label="Phone Number"
-                placeholder="+233 XX XXX XXXX"
-                value={paystackData.phone}
-                onChange={(e) => setPaystackData({ ...paystackData, phone: e.target.value })}
-              />
-
-              {selectedMethod === 'mobile_money' && (
-                <Select
-                  label="Provider"
-                  value={paystackData.provider}
-                  onChange={(e) => setPaystackData({ ...paystackData, provider: e.target.value })}
-                  options={[
-                    { value: 'mtn', label: 'MTN Mobile Money' },
-                    { value: 'vodafone', label: 'Vodafone Cash' },
-                    { value: 'airteltigo', label: 'AirtelTigo Money' },
-                  ]}
-                  placeholder="Select provider"
-                />
-              )}
-
-              <Button
-                className="w-full"
-                onClick={selectedMethod === 'paystack' ? handlePaystackSubmit : handleMobileMoneySubmit}
-                disabled={processing}
-              >
-                {processing ? 'Processing...' : `Pay ${new Intl.NumberFormat('en-US', { style: 'currency', currency }).format(amount)}`}
-              </Button>
-
-              <p className="text-center text-xs text-slate-500 dark:text-slate-400">
-                Powered by Paystack. Secure and encrypted.
-              </p>
-            </div>
-          )}
-
-          {/* Processing Step */}
-          {step === 'processing' && (
-            <div className="text-center py-8">
-              <div className="animate-spin h-12 w-12 border-4 border-primary-500 border-t-transparent rounded-full mx-auto mb-4" />
-              <p className="text-slate-900 dark:text-slate-100">Processing your payment...</p>
-              <p className="text-sm text-slate-500 dark:text-slate-400 mt-2">Please do not close this window</p>
             </div>
           )}
         </CardContent>

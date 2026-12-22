@@ -9,6 +9,7 @@ on:
   push:
     branches:
       - main
+      - security/hardening-audit
   pull_request:
     branches:
       - main
@@ -38,14 +39,26 @@ jobs:
           extensions: dom, curl, libxml, mbstring, zip, pcntl, pdo, sqlite, pdo_sqlite
           coverage: none
 
+      - name: Validate Composer manifest and lockfile
+        working-directory: backend
+        run: composer validate --strict
+
       - name: Install Composer dependencies
-        run: composer install --prefer-dist --no-interaction --no-progress --working-directory=backend
+        working-directory: backend
+        run: composer install --prefer-dist --no-interaction --no-progress
+
+      - name: Audit locked PHP dependencies
+        working-directory: backend
+        run: composer audit --locked
 
       - name: Copy environment file
-        run: cp backend/.env.example backend/.env
+        working-directory: backend
+        run: cp .env.example .env
 
       - name: Generate app key
-        run: php artisan key:generate --working-directory=backend
+        working-directory: backend
+        run: php artisan key:generate
 
       - name: Execute tests
-        run: php artisan test --working-directory=backend
+        working-directory: backend
+        run: php artisan test

@@ -17,10 +17,19 @@ use App\Http\Controllers\Api\SearchController;
 use Illuminate\Support\Facades\Route;
 
 // Public routes
-Route::post('/auth/register', [AuthController::class, 'register']);
-Route::post('/auth/login', [AuthController::class, 'login']);
-Route::post('/auth/forgot-password', [AuthController::class, 'forgotPassword']);
-Route::post('/auth/reset-password', [AuthController::class, 'resetPassword']);
+Route::post('/auth/register', [AuthController::class, 'register'])->middleware('throttle:5,1');
+Route::post('/auth/login', [AuthController::class, 'login'])->middleware('throttle:5,1');
+Route::post('/auth/forgot-password', [AuthController::class, 'forgotPassword'])->middleware('throttle:3,1');
+Route::post('/auth/reset-password', [AuthController::class, 'resetPassword'])->middleware('throttle:5,1');
+Route::get('/auth/email/verify/{id}/{hash}', [AuthController::class, 'verifyEmail'])
+    ->middleware('signed')
+    ->name('verification.verify');
+Route::post('/auth/email/verify', [AuthController::class, 'sendVerificationEmail'])
+    ->middleware(['auth:sanctum', 'throttle:3,1']);
+
+// Payment gateways call these endpoints directly; never require a learner session.
+Route::post('/payments/webhook/stripe', [PaymentController::class, 'stripeWebhook'])->middleware('throttle:120,1');
+Route::post('/payments/webhook/paystack', [PaymentController::class, 'paystackWebhook'])->middleware('throttle:120,1');
 
 // Public course browsing
 Route::get('/categories', [CategoryController::class, 'index']);
@@ -49,7 +58,7 @@ Route::get('/search/popular', [SearchController::class, 'popularSearches']);
 Route::get('/search/trending', [SearchController::class, 'trendingTopics']);
 
 // AI routes (public but require auth for personalized features)
-Route::middleware('auth:sanctum')->group(function () {
+Route::middleware(['auth:sanctum', 'throttle:ai'])->group(function () {
     Route::post('/ai/recommend-courses', [AiController::class, 'recommendCourses']);
     Route::post('/ai/explain-topic', [AiController::class, 'explainTopic']);
     Route::post('/ai/generate-study-plan', [AiController::class, 'generateStudyPlan']);
@@ -59,16 +68,15 @@ Route::middleware('auth:sanctum')->group(function () {
 });
 
 // Protected routes
-Route::middleware('auth:sanctum')->group(function () {
+Route::middleware(['auth:sanctum', 'verified'])->group(function () {
     // Auth
     Route::post('/auth/logout', [AuthController::class, 'logout']);
     Route::post('/auth/logout-all', [AuthController::class, 'logoutAll']);
     Route::get('/auth/me', [AuthController::class, 'me']);
     Route::put('/auth/profile', [AuthController::class, 'updateProfile']);
     Route::put('/auth/password', [AuthController::class, 'updatePassword']);
-    Route::post('/auth/avatar', [AuthController::class, 'uploadAvatar']);
-    Route::post('/auth/email/verify', [AuthController::class, 'sendVerificationEmail']);
-    Route::get('/auth/email/verify/{id}/{hash}', [AuthController::class, 'verifyEmail'])->name('verification.verify');
+    Route::post('/auth/avatar', [AuthController::class, 'uploadAvatar'])->middleware('throttle:avatar-upload');
+
 
     // User dashboard
     Route::get('/dashboard', [UserController::class, 'dashboard']);
@@ -123,20 +131,19 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/posts/{post}/solution', [ForumController::class, 'markSolution']);
 
     // Payments
-    Route::post('/payments/checkout', [PaymentController::class, 'checkout']);
-    Route::post('/payments/webhook/stripe', [PaymentController::class, 'stripeWebhook']);
-    Route::post('/payments/webhook/paystack', [PaymentController::class, 'paystackWebhook']);
+    Route::post('/payments/checkout', [PaymentController::class, 'checkout'])->middleware('throttle:payment-checkout');
+    Route::get('/payments/by-reference/{reference}', [PaymentController::class, 'showByReference']);
     Route::get('/payments/{payment}', [PaymentController::class, 'show']);
     Route::get('/payments/{payment}/receipt', [PaymentController::class, 'receipt']);
 
     // Subscriptions
     Route::get('/subscriptions', [SubscriptionController::class, 'index']);
-    Route::post('/subscriptions/{subscription}/subscribe', [SubscriptionController::class, 'subscribe']);
+    Route::post('/subscriptions/{subscription}/subscribe', [SubscriptionController::class, 'subscribe'])->middleware('throttle:payment-checkout');
     Route::post('/subscriptions/{subscription}/cancel', [SubscriptionController::class, 'cancel']);
     Route::post('/subscriptions/{subscription}/resume', [SubscriptionController::class, 'resume']);
 
     // Coupons
-    Route::post('/coupons/validate', [PaymentController::class, 'validateCoupon']);
+    Route::post('/coupons/validate', [PaymentController::class, 'validateCoupon'])->middleware('throttle:coupon-validation');
 
     // Notifications
     Route::get('/notifications', [UserController::class, 'notifications']);
@@ -150,7 +157,7 @@ Route::middleware('auth:sanctum')->group(function () {
 });
 
 // Instructor routes
-Route::middleware(['auth:sanctum', 'role:instructor,admin'])->prefix('instructor')->group(function () {
+Route::middleware(['auth:sanctum', 'verified', 'role:instructor,admin', 'admin.mfa'])->prefix('instructor')->group(function () {
     // Courses
     Route::get('/courses', [CourseController::class, 'instructorIndex']);
     Route::post('/courses', [CourseController::class, 'store']);
@@ -171,7 +178,7 @@ Route::middleware(['auth:sanctum', 'role:instructor,admin'])->prefix('instructor
     Route::put('/lessons/{lesson}', [LessonController::class, 'update']);
     Route::delete('/lessons/{lesson}', [LessonController::class, 'destroy']);
     Route::post('/lessons/reorder', [LessonController::class, 'reorderLessons']);
-    Route::post('/lessons/{lesson}/upload-video', [LessonController::class, 'uploadVideo']);
+    Route::post('/lessons/{lesson}/upload-video', [LessonController::class, 'uploadVideo'])->middleware('throttle:video-upload');
 
     // Assessments
     Route::post('/courses/{course}/assessments', [AssessmentController::class, 'store']);
@@ -197,7 +204,12 @@ Route::middleware(['auth:sanctum', 'role:instructor,admin'])->prefix('instructor
 });
 
 // Admin routes
-Route::middleware(['auth:sanctum', 'role:admin'])->prefix('admin')->group(function () {
+Route::middleware(['auth:sanctum', 'verified', 'role:admin', 'admin.mfa.setup'])->prefix('admin')->group(function () {
+    Route::post('/mfa/setup', [AuthController::class, 'setupAdminMfa'])->middleware('throttle:5,1');
+    Route::post('/mfa/confirm', [AuthController::class, 'confirmAdminMfa'])->middleware('throttle:5,1');
+});
+
+Route::middleware(['auth:sanctum', 'verified', 'role:admin', 'admin.mfa'])->prefix('admin')->group(function () {
     // Users
     Route::get('/users', [UserController::class, 'adminIndex']);
     Route::get('/users/{user}', [UserController::class, 'adminShow']);

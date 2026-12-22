@@ -209,6 +209,7 @@ export interface Question {
   is_required: boolean;
   created_at: string;
   updated_at: string;
+  correct_answer?: any;
 }
 
 export interface AssessmentAttempt {

@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - security/hardening-audit
   pull_request:
     branches:
       - main
@@ -13,24 +14,90 @@ permissions:
 
 jobs:
   backend-tests:
-    uses: ./.github/workflows/backend-tests.yml
-    secrets: inherit
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        php: [8.2, 8.3, 8.4]
+    name: Backend tests (PHP ${{ matrix.php }})
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: dom, curl, libxml, mbstring, zip, pcntl, pdo, sqlite, pdo_sqlite
+          coverage: none
+      - name: Install Composer dependencies
+        working-directory: backend
+        run: composer install --prefer-dist --no-interaction --no-progress
+      - name: Copy environment file
+        working-directory: backend
+        run: cp .env.example .env
+      - name: Generate app key
+        working-directory: backend
+        run: php artisan key:generate
+      - name: Execute tests
+        working-directory: backend
+        run: php artisan test
+
+  secret-history-scan:
+    runs-on: ubuntu-latest
+    name: Secret scan across repository history
+    steps:
+      - name: Checkout full history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Scan repository history for leaked credentials
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   frontend-ci:
-    uses: ./frontend/.github/workflows/ci.yml
-    secrets: inherit
+    runs-on: ubuntu-latest
+    name: Frontend security, lint, type check and build
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12
+          run_install: false
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'pnpm'
+          cache-dependency-path: frontend/pnpm-lock.yaml
+      - name: Install dependencies
+        working-directory: frontend
+        run: pnpm install --frozen-lockfile
+      - name: Run frontend security source scan
+        working-directory: frontend
+        run: pnpm security:scan
+      - name: Lint security-changed frontend files
+        working-directory: frontend
+        run: "pnpm exec eslint --rule 'prettier/prettier: off' src/components/payments/PaymentForm.tsx src/app/payment/callback/page.tsx src/app/login/page.tsx src/app/register/page.tsx src/app/admin/mfa/page.tsx src/app/courses/[slug]/layout.tsx src/app/assessments/[assessmentId]/layout.tsx src/app/forums/[id]/layout.tsx src/app/learn/[courseSlug]/[lessonSlug]/layout.tsx src/app/verify/[certificateNumber]/layout.tsx src/app/search/page.tsx"
+      - name: Type check
+        working-directory: frontend
+        run: pnpm type-check
+      - name: Production build
+        working-directory: frontend
+        run: pnpm build
 
-  # Overall status check
   ci-status:
     runs-on: ubuntu-latest
     name: CI Status
-    needs: [backend-tests, frontend-ci]
+    needs: [backend-tests, frontend-ci, secret-history-scan]
     if: always()
     steps:
       - name: Check all jobs passed
+        shell: bash
         run: |
-          if [[ "${{ needs.backend-tests.result }}" != "success" ]] || [[ "${{ needs.frontend-ci.result }}" != "success" ]]; then
-            echo "Some jobs failed"
+          if [[ "${{ needs.backend-tests.result }}" != "success" ]] || [[ "${{ needs.frontend-ci.result }}" != "success" ]] || [[ "${{ needs.secret-history-scan.result }}" != "success" ]]; then
+            echo "Some CI jobs failed"
             exit 1
           fi
-        shell: bash

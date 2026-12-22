@@ -49,16 +49,13 @@ class CategoryController extends Controller
 
     public function courses(Category $category, Request $request): JsonResponse
     {
-        $query = $category->courses()
-            ->with(['instructor', 'category'])
+        $categoryIds = $category->children()->pluck('id')->prepend($category->id);
+
+        $query = Course::published()
+            ->whereIn('category_id', $categoryIds)
+            ->with(['instructor:id,name', 'category'])
             ->withCount(['enrollments', 'reviews'])
             ->withAvg('reviews', 'rating');
-
-        // Also include subcategory courses
-        $subcategoryIds = $category->children()->pluck('id');
-        if ($subcategoryIds->isNotEmpty()) {
-            $query->orWhereIn('category_id', $subcategoryIds);
-        }
 
         $sort = $request->get('sort', 'latest');
         switch ($sort) {

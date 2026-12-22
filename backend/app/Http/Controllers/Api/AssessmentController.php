@@ -21,15 +21,23 @@ class AssessmentController extends Controller
         $user = Auth::user();
         $course = $assessment->course;
 
-        // Check access
+        $isOwnerOrAdmin = $user->isAdmin()
+            || ($user->isInstructor() && (int) $course->instructor_id === (int) $user->id);
+
+        if ((!$assessment->isAvailable() || $course->status !== 'published') && !$isOwnerOrAdmin) {
+            return response()->json(['success' => false, 'message' => 'Assessment not found'], 404);
+        }
+
         $enrollment = Enrollment::where('user_id', $user->id)
             ->where('course_id', $course->id)
-            ->where('status', 'active')
+            ->whereIn('status', ['active', 'completed'])
             ->first();
 
-        $canAccess = $enrollment
-            || ($user->isInstructor() && $course->instructor_id === $user->id)
-            || $user->isAdmin();
+        if ($enrollment && !$enrollment->hasAccess()) {
+            $enrollment = null;
+        }
+
+        $canAccess = $enrollment || $isOwnerOrAdmin;
 
         if (!$canAccess) {
             return response()->json([
@@ -41,7 +49,7 @@ class AssessmentController extends Controller
         $assessment->load('questions');
 
         // Hide correct answers for students taking assessment
-        if ($enrollment && !$user->isInstructor() && !$user->isAdmin()) {
+        if ($enrollment && !$isOwnerOrAdmin) {
             $assessment->questions->transform(function ($question) {
                 unset($question->correct_answer);
                 return $question;
@@ -69,36 +77,47 @@ class AssessmentController extends Controller
         $user = Auth::user();
         $course = $assessment->course;
 
+        if ($course->status !== 'published' || !$assessment->isAvailable()) {
+            return response()->json(['success' => false, 'message' => 'Assessment is not available'], 404);
+        }
+
         $enrollment = Enrollment::where('user_id', $user->id)
             ->where('course_id', $course->id)
             ->where('status', 'active')
             ->first();
 
-        if (!$enrollment) {
+        if (!$enrollment || !$enrollment->hasAccess()) {
             return response()->json([
                 'success' => false,
                 'message' => 'Enrollment required',
             ], 403);
         }
 
-        if (!$assessment->canAttempt($user)) {
+        $attempt = DB::transaction(function () use ($assessment, $user, $enrollment) {
+            $lockedAssessment = Assessment::whereKey($assessment->id)->lockForUpdate()->first();
+            if (!$lockedAssessment || !$lockedAssessment->canAttempt($user)) {
+                return null;
+            }
+
+            $attemptNumber = $lockedAssessment->userAttempts($user)->count() + 1;
+
+            return AssessmentAttempt::create([
+                'assessment_id' => $lockedAssessment->id,
+                'user_id' => $user->id,
+                'enrollment_id' => $enrollment->id,
+                'attempt_number' => $attemptNumber,
+                'status' => 'in_progress',
+                'started_at' => now(),
+                'max_score' => $lockedAssessment->questions()->sum('points'),
+            ]);
+        });
+
+        if (!$attempt) {
             return response()->json([
                 'success' => false,
                 'message' => 'No attempts remaining or assessment not available',
             ], 422);
         }
-
-        $attemptNumber = $assessment->userAttempts($user)->count() + 1;
-
-        $attempt = AssessmentAttempt::create([
-            'assessment_id' => $assessment->id,
-            'user_id' => $user->id,
-            'enrollment_id' => $enrollment->id,
-            'attempt_number' => $attemptNumber,
-            'status' => 'in_progress',
-            'started_at' => now(),
-            'max_score' => $assessment->questions()->sum('points'),
-        ]);
 
         $assessment->load('questions');
 
@@ -134,8 +153,20 @@ class AssessmentController extends Controller
             ], 422);
         }
 
+        $timeLimit = $attempt->assessment->time_limit_minutes;
+        if ($timeLimit && $attempt->started_at
+            && $attempt->started_at->copy()->addMinutes($timeLimit)->isPast()) {
+            $attempt->submit();
+
+            return response()->json([
+                'success' => false,
+                'message' => 'The assessment time limit expired. Your current answers have been submitted.',
+                'data' => $attempt->fresh(),
+            ], 422);
+        }
+
         $validator = Validator::make($request->all(), [
-            'answers' => 'required|array',
+            'answers' => 'required|array|max:100',
         ]);
 
         if ($validator->fails()) {
@@ -214,7 +245,9 @@ class AssessmentController extends Controller
     {
         $user = Auth::user();
 
-        if ($attempt->user_id !== $user->id && !$user->isInstructor() && !$user->isAdmin()) {
+        if ($attempt->user_id !== $user->id
+            && !($user->isInstructor() && (int) $attempt->assessment->course->instructor_id === (int) $user->id)
+            && !$user->isAdmin()) {
             return response()->json([
                 'success' => false,
                 'message' => 'Unauthorized',
@@ -222,6 +255,22 @@ class AssessmentController extends Controller
         }
 
         $attempt->load('assessment.questions');
+
+        $isPrivileged = $user->isAdmin()
+            || ($user->isInstructor() && (int) $attempt->assessment->course->instructor_id === (int) $user->id);
+
+        if (!$isPrivileged) {
+            $mayRevealAnswers = $attempt->status !== 'in_progress'
+                && (bool) $attempt->assessment->show_correct_answers;
+            $mayRevealExplanations = $attempt->status !== 'in_progress'
+                && (bool) $attempt->assessment->show_explanations;
+
+            $attempt->assessment->questions->transform(function ($question) use ($mayRevealAnswers, $mayRevealExplanations) {
+                if (!$mayRevealAnswers) unset($question->correct_answer);
+                if (!$mayRevealExplanations) unset($question->explanation);
+                return $question;
+            });
+        }
 
         return response()->json([
             'success' => true,
@@ -238,11 +287,11 @@ class AssessmentController extends Controller
             'course_id' => 'required|exists:courses,id',
             'lesson_id' => 'nullable|exists:lessons,id',
             'title' => 'required|string|max:255',
-            'description' => 'nullable|string',
+            'description' => 'nullable|string|max:5000',
             'type' => 'required|in:quiz,exam,assignment,project',
             'grading_type' => 'required|in:auto,manual,mixed',
-            'time_limit_minutes' => 'nullable|integer|min:1',
-            'max_attempts' => 'nullable|integer|min:0',
+            'time_limit_minutes' => 'nullable|integer|min:1|max:600',
+            'max_attempts' => 'nullable|integer|min:0|max:1000',
             'passing_score' => 'required|integer|min:0|max:100',
             'shuffle_questions' => 'boolean',
             'shuffle_answers' => 'boolean',
@@ -305,11 +354,11 @@ class AssessmentController extends Controller
 
         $validator = Validator::make($request->all(), [
             'title' => 'sometimes|string|max:255',
-            'description' => 'nullable|string',
+            'description' => 'nullable|string|max:5000',
             'type' => 'sometimes|in:quiz,exam,assignment,project',
             'grading_type' => 'sometimes|in:auto,manual,mixed',
-            'time_limit_minutes' => 'nullable|integer|min:1',
-            'max_attempts' => 'nullable|integer|min:0',
+            'time_limit_minutes' => 'nullable|integer|min:1|max:600',
+            'max_attempts' => 'nullable|integer|min:0|max:1000',
             'passing_score' => 'sometimes|integer|min:0|max:100',
             'shuffle_questions' => 'boolean',
             'shuffle_answers' => 'boolean',
@@ -369,11 +418,11 @@ class AssessmentController extends Controller
 
         $validator = Validator::make($request->all(), [
             'type' => 'required|in:multiple_choice,true_false,short_answer,essay,file_upload,matching,ordering',
-            'question_text' => 'required|string',
-            'options' => 'required_if:type,multiple_choice|nullable|array',
-            'correct_answer' => 'required|array',
-            'explanation' => 'nullable|string',
-            'points' => 'required|integer|min:1',
+            'question_text' => 'required|string|max:10000',
+            'options' => 'required_if:type,multiple_choice|nullable|array|max:20',
+            'correct_answer' => 'required|array|max:20',
+            'explanation' => 'nullable|string|max:10000',
+            'points' => 'required|integer|min:1|max:1000',
             'sort_order' => 'nullable|integer',
             'metadata' => 'nullable|array',
             'is_required' => 'boolean',
@@ -420,11 +469,11 @@ class AssessmentController extends Controller
 
         $validator = Validator::make($request->all(), [
             'type' => 'sometimes|in:multiple_choice,true_false,short_answer,essay,file_upload,matching,ordering',
-            'question_text' => 'sometimes|string',
-            'options' => 'nullable|array',
-            'correct_answer' => 'sometimes|array',
-            'explanation' => 'nullable|string',
-            'points' => 'sometimes|integer|min:1',
+            'question_text' => 'sometimes|string|max:10000',
+            'options' => 'nullable|array|max:20',
+            'correct_answer' => 'sometimes|array|max:20',
+            'explanation' => 'nullable|string|max:10000',
+            'points' => 'sometimes|integer|min:1|max:1000',
             'sort_order' => 'nullable|integer',
             'metadata' => 'nullable|array',
             'is_required' => 'boolean',
@@ -492,7 +541,7 @@ class AssessmentController extends Controller
         }
 
         $attempts = $assessment->attempts()
-            ->with('user.profile')
+            ->with(['user:id,name', 'user.profile:id,user_id,avatar,headline'])
             ->latest()
             ->paginate(20);
 
@@ -513,7 +562,7 @@ class AssessmentController extends Controller
             ], 403);
         }
 
-        $attempt->load(['user.profile', 'assessment.questions']);
+        $attempt->load(['user:id,name', 'user.profile:id,user_id,avatar,headline', 'assessment.questions']);
 
         return response()->json([
             'success' => true,

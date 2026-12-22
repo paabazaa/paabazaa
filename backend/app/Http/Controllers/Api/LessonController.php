@@ -20,6 +20,13 @@ class LessonController extends Controller
         $user = Auth::user();
         $course = $lesson->module->course;
 
+        $isOwnerOrAdmin = $user && ($user->isAdmin()
+            || ($user->isInstructor() && (int) $course->instructor_id === (int) $user->id));
+
+        if (($course->status !== 'published' || !$lesson->is_published) && !$isOwnerOrAdmin) {
+            return response()->json(['success' => false, 'message' => 'Lesson not found'], 404);
+        }
+
         // Check access
         $canAccess = false;
         $enrollment = null;
@@ -29,14 +36,12 @@ class LessonController extends Controller
         } elseif ($user) {
             $enrollment = Enrollment::where('user_id', $user->id)
                 ->where('course_id', $course->id)
-                ->where('status', 'active')
+                ->whereIn('status', ['active', 'completed'])
                 ->first();
 
-            if ($enrollment) {
+            if ($enrollment && $enrollment->hasAccess()) {
                 $canAccess = true;
-            } elseif ($user->isInstructor() && $course->instructor_id === $user->id) {
-                $canAccess = true;
-            } elseif ($user->isAdmin()) {
+            } elseif ($isOwnerOrAdmin) {
                 $canAccess = true;
             }
         }
@@ -73,13 +78,23 @@ class LessonController extends Controller
     {
         $user = Auth::user();
 
+        $course = $lesson->module->course;
+        $isOwnerOrAdmin = $user && ($user->isAdmin() || $course->instructor_id === $user->id);
+        if (($course->status !== 'published' || !$lesson->is_published) && !$isOwnerOrAdmin) {
+            return response()->json(['success' => false, 'message' => 'Lesson not found'], 404);
+        }
+
         // Check access
         $enrollment = Enrollment::where('user_id', $user->id)
-            ->where('course_id', $lesson->module->course_id)
-            ->where('status', 'active')
+            ->where('course_id', $course->id)
+            ->whereIn('status', ['active', 'completed'])
             ->first();
 
-        if (!$enrollment && !$lesson->is_free_preview && !($user->isInstructor() && $lesson->module->course->instructor_id === $user->id) && !$user->isAdmin()) {
+        if ($enrollment && !$enrollment->hasAccess()) {
+            $enrollment = null;
+        }
+
+        if (!$enrollment && !$lesson->is_free_preview && !($user->isInstructor() && $course->instructor_id === $user->id) && !$user->isAdmin()) {
             return response()->json([
                 'success' => false,
                 'message' => 'Enrollment required',
@@ -129,9 +144,10 @@ class LessonController extends Controller
             'course_id' => 'required|exists:courses,id',
             'lesson_id' => 'required|exists:lessons,id',
             'progress_percent' => 'required|numeric|min:0|max:100',
-            'last_position_seconds' => 'required|integer|min:0',
-            'watch_time_seconds' => 'required|integer|min:0',
-            'video_heatmap' => 'nullable|array',
+            'last_position_seconds' => 'required|integer|min:0|max:86400',
+            'watch_time_seconds' => 'required|integer|min:0|max:3600',
+            'video_heatmap' => 'nullable|array|max:1000',
+            'video_heatmap.*' => 'numeric|min:0',
         ]);
 
         if ($validator->fails()) {
@@ -147,7 +163,7 @@ class LessonController extends Controller
             ->where('status', 'active')
             ->first();
 
-        if (!$enrollment) {
+        if (!$enrollment || !$enrollment->hasAccess()) {
             return response()->json([
                 'success' => false,
                 'message' => 'Not enrolled in this course',
@@ -155,7 +171,7 @@ class LessonController extends Controller
         }
 
         $lesson = Lesson::find($request->lesson_id);
-        if (!$lesson || $lesson->module->course_id !== $enrollment->course_id) {
+        if (!$lesson || !$lesson->is_published || $lesson->module->course_id !== $enrollment->course_id) {
             return response()->json([
                 'success' => false,
                 'message' => 'Lesson not found in this course',
@@ -190,7 +206,7 @@ class LessonController extends Controller
         $enrollment->save();
 
         // Update user profile streak
-        $user->profile->updateStreak();
+        $user->profile?->updateStreak();
 
         return response()->json([
             'success' => true,
@@ -221,7 +237,7 @@ class LessonController extends Controller
             ->where('status', 'active')
             ->first();
 
-        if (!$enrollment) {
+        if (!$enrollment || !$enrollment->hasAccess()) {
             return response()->json([
                 'success' => false,
                 'message' => 'Not enrolled in this course',
@@ -229,7 +245,7 @@ class LessonController extends Controller
         }
 
         $lesson = Lesson::find($request->lesson_id);
-        if (!$lesson || $lesson->module->course_id !== $enrollment->course_id) {
+        if (!$lesson || !$lesson->is_published || $lesson->module->course_id !== $enrollment->course_id) {
             return response()->json([
                 'success' => false,
                 'message' => 'Lesson not found in this course',
@@ -239,8 +255,8 @@ class LessonController extends Controller
         $enrollment->markLessonComplete($lesson);
 
         // Update user profile
-        $user->profile->incrementLearningTime($lesson->estimated_minutes);
-        $user->profile->updateStreak();
+        $user->profile?->incrementLearningTime($lesson->estimated_minutes);
+        $user->profile?->updateStreak();
 
         return response()->json([
             'success' => true,
@@ -431,7 +447,7 @@ class LessonController extends Controller
         }
 
         $validator = Validator::make($request->all(), [
-            'video' => 'required|file|mimes:mp4,mov,avi,mkv|max:2048000', // 2GB max
+            'video' => 'required|file|mimes:mp4,mov,avi,mkv|mimetypes:video/mp4,video/quicktime,video/x-msvideo,video/x-matroska|max:2048000', // 2GB max; validated by extension and detected MIME
             'provider' => 'required|in:mux,cloudflare,self',
         ]);
 

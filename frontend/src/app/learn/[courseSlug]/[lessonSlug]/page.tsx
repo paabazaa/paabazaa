@@ -457,7 +457,7 @@ export default function LessonPage() {
               {isVideo && canAccess && currentLesson.video_url && (
                 <div className="mb-8 rounded-xl overflow-hidden bg-black">
                   <VideoPlayer
-                    src={currentLesson.video_url}
+                    src={currentLesson.video_url ?? undefined}
                     provider={currentLesson.video_provider as any || 'self'}
                     duration={currentLesson.video_duration_seconds}
                     currentTime={lessonProgress?.last_position_seconds || 0}
@@ -470,7 +470,7 @@ export default function LessonPage() {
                     qualities={['1080p', '720p', '480p', '360p']}
                     onQualityChange={handleQualityChange}
                     captions={currentLesson.transcript ? [{ language: 'en', src: '', label: 'English' }] : []}
-                    selectedCaption={caption}
+                    selectedCaption={caption ?? undefined}
                     onCaptionChange={handleCaptionChange}
                   />
                 </div>
@@ -497,7 +497,7 @@ export default function LessonPage() {
               {/* Text Content */}
               {currentLesson.type === 'text' && currentLesson.content && (
                 <div className="prose prose-slate dark:prose-invert max-w-none mb-8">
-                  <div dangerouslySetInnerHTML={{ __html: currentLesson.content }} />
+                  <div className="whitespace-pre-wrap">{currentLesson.content}</div>
                 </div>
               )}
 

@@ -16,6 +16,7 @@ class Enrollment extends Model
         'course_id',
         'status',
         'enrollment_type',
+        'user_subscription_id',
         'price_paid',
         'currency',
         'enrolled_at',
@@ -40,6 +41,28 @@ class Enrollment extends Model
             'overall_progress' => 'decimal:2',
             'last_accessed_at' => 'datetime',
         ];
+    }
+
+    public function userSubscription(): BelongsTo
+    {
+        return $this->belongsTo(UserSubscription::class);
+    }
+
+    public function hasAccess(): bool
+    {
+        if (!in_array($this->status, ['active', 'completed'], true)) {
+            return false;
+        }
+
+        if ($this->expires_at && $this->expires_at->isPast()) {
+            return false;
+        }
+
+        if ($this->enrollment_type === 'subscription') {
+            return $this->userSubscription !== null && $this->userSubscription->hasAccess();
+        }
+
+        return true;
     }
 
     public function user(): BelongsTo
