@@ -23,6 +23,7 @@ class User extends Authenticatable implements MustVerifyEmail
     protected $hidden = [
         'password',
         'remember_token',
+        'admin_mfa_secret',
     ];
 
     protected function casts(): array
@@ -31,6 +32,7 @@ class User extends Authenticatable implements MustVerifyEmail
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'is_active' => 'boolean',
+            'admin_mfa_enabled' => 'boolean',
         ];
     }
 
