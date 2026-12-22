@@ -688,24 +688,6 @@ class PaymentController extends Controller
                 ]),
             ]);
         } elseif ($payment->subscription_id) {
-            $plan = Subscription::whereKey($payment->subscription_id)->first();
-            if ($plan) {
-                $periodStart = now();
-                $periodEnd = $plan->interval === 'year' ? $periodStart->copy()->addYear() : $periodStart->copy()->addMonth();
-
-                $userSubscription = UserSubscription::create([
-                    'user_id' => $payment->user_id,
-                    'subscription_id' => $plan->id,
-                    'status' => 'active',
-                    'current_period_start' => $periodStart,
-                    'current_period_end' => $periodEnd,
-                ]);
-
-                $payment->update([
-                    'metadata' => array_merge($payment->metadata ?? [], ['user_subscription_id' => $userSubscription->id]),
-                ]);
-            }
-        } elseif ($payment->subscription_id) {
             $subscription = Subscription::find($payment->subscription_id);
             if (!$subscription) {
                 throw new \RuntimeException('The purchased subscription plan no longer exists.');
