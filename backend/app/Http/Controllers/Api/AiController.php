@@ -24,7 +24,7 @@ class AiController extends Controller
 
     public function __construct()
     {
-        $this->apiKey = config('services.openai.key') ?? config('services.anthropic.key') ?? '';
+        $this->apiKey = config('services.openai.key') ?: (config('services.anthropic.key') ?: '');
         $this->apiUrl = config('services.openai.url', 'https://api.openai.com/v1');
         $this->model = config('services.openai.model', 'gpt-4-turbo-preview');
     }
@@ -384,7 +384,7 @@ class AiController extends Controller
         ];
 
         // Try OpenAI first
-        if (str_starts_with(config('services.openai.key'), 'sk-')) {
+        if (str_starts_with((string) config('services.openai.key'), 'sk-')) {
             $response = Http::withHeaders($headers)
                 ->timeout(30)
                 ->post($this->apiUrl . '/chat/completions', [
