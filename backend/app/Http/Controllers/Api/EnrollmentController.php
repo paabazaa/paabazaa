@@ -84,12 +84,18 @@ class EnrollmentController extends Controller
         $discount = 0;
         $finalPrice = $course->effective_price;
 
-        if ($request->has('coupon_code')) {
-            $coupon = Coupon::where('code', $request->coupon_code)->first();
-            if ($coupon && $coupon->isValid() && $coupon->canApplyTo('course', $course->id) && $coupon->canUserUse($user->id)) {
-                $discount = $coupon->calculateDiscount($finalPrice);
-                $finalPrice = max(0, $finalPrice - $discount);
+        if ($request->filled('coupon_code')) {
+            $coupon = Coupon::where('code', strtoupper(trim((string) $request->input('coupon_code'))))->first();
+            if (!$coupon || !$coupon->isValid() || !$coupon->canApplyTo('course', $course->id)
+                || !$coupon->canUserUse($user->id) || $finalPrice < (float) $coupon->minimum_amount) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Coupon is invalid, expired, exhausted, below its minimum purchase amount, or not applicable to this course.',
+                ], 422);
             }
+
+            $discount = $coupon->calculateDiscount($finalPrice);
+            $finalPrice = max(0, $finalPrice - $discount);
         }
 
         // Check if user has active subscription that includes this course
