@@ -294,10 +294,13 @@ class SecurityRemediationTest extends TestCase
         ]);
         $signature = hash_hmac('sha256', $timestamp . '.' . $payload, 'stripe-test-webhook-secret');
 
-        $this->call('POST', '/api/payments/webhook/stripe', [], [], [], [
+        $stripeWebhook = fn () => $this->call('POST', '/api/payments/webhook/stripe', [], [], [], [
             'CONTENT_TYPE' => 'application/json',
             'HTTP_STRIPE_SIGNATURE' => 't=' . $timestamp . ',v1=' . $signature,
-        ], $payload)->assertOk();
+        ], $payload);
+
+        $stripeWebhook()->assertOk();
+        $stripeWebhook()->assertOk(); // A replay must not create a second entitlement.
 
         $this->assertDatabaseHas('payments', ['payment_reference' => $reference, 'status' => 'completed']);
         $this->assertDatabaseHas('user_subscriptions', [
@@ -648,10 +651,13 @@ class SecurityRemediationTest extends TestCase
         ]);
         $signature = hash_hmac('sha512', $payload, 'paystack-test-secret');
 
-        $this->call('POST', '/api/payments/webhook/paystack', [], [], [], [
+        $paystackWebhook = fn () => $this->call('POST', '/api/payments/webhook/paystack', [], [], [], [
             'CONTENT_TYPE' => 'application/json',
             'HTTP_X_PAYSTACK_SIGNATURE' => $signature,
-        ], $payload)->assertOk();
+        ], $payload);
+
+        $paystackWebhook()->assertOk();
+        $paystackWebhook()->assertOk(); // A duplicate event must remain idempotent.
 
         Http::assertSent(fn ($request) => str_contains($request->url(), '/transaction/verify/' . $reference));
 
@@ -665,6 +671,7 @@ class SecurityRemediationTest extends TestCase
             'subscription_id' => $plan->id,
             'status' => 'active',
         ]);
+        $this->assertSame(1, $user->subscriptions()->count());
     }
 
 
