@@ -251,10 +251,11 @@ class AiController extends Controller
                     return response()->json(['success' => false, 'message' => 'Lesson not found in this course'], 404);
                 }
 
-                $enrolled = Enrollment::where('user_id', $user->id)
+                $enrollment = Enrollment::where('user_id', $user->id)
                     ->where('course_id', $course->id)
                     ->whereIn('status', ['active', 'completed'])
-                    ->exists();
+                    ->first();
+                $enrolled = $enrollment !== null && $enrollment->hasAccess();
                 $canAccessLesson = $lesson->is_free_preview || $enrolled
                     || $course->instructor_id === $user->id || $user->isAdmin();
 
