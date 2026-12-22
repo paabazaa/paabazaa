@@ -42,6 +42,19 @@ jobs:
         working-directory: backend
         run: php artisan test
 
+  secret-history-scan:
+    runs-on: ubuntu-latest
+    name: Secret scan across repository history
+    steps:
+      - name: Checkout full history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Scan repository history for leaked credentials
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
   frontend-ci:
     runs-on: ubuntu-latest
     name: Frontend security, lint, type check and build
@@ -78,13 +91,13 @@ jobs:
   ci-status:
     runs-on: ubuntu-latest
     name: CI Status
-    needs: [backend-tests, frontend-ci]
+    needs: [backend-tests, frontend-ci, secret-history-scan]
     if: always()
     steps:
       - name: Check all jobs passed
         shell: bash
         run: |
-          if [[ "${{ needs.backend-tests.result }}" != "success" ]] || [[ "${{ needs.frontend-ci.result }}" != "success" ]]; then
+          if [[ "${{ needs.backend-tests.result }}" != "success" ]] || [[ "${{ needs.frontend-ci.result }}" != "success" ]] || [[ "${{ needs.secret-history-scan.result }}" != "success" ]]; then
             echo "Some CI jobs failed"
             exit 1
           fi
