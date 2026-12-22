@@ -306,7 +306,7 @@ export default function CoursesPage() {
                               {course.thumbnail ? (
                                 <img
                                   src={course.thumbnail}
-                                  alt=""
+                                  alt={`${course.title} thumbnail`}
                                   className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
                                 />
                               ) : (

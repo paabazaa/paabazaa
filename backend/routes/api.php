@@ -17,6 +17,7 @@ use App\Http\Controllers\Api\SearchController;
 use Illuminate\Support\Facades\Route;
 
 // Public routes
+Route::post('/contact', [\App\Http\Controllers\Api\ContactController::class, 'store'])->middleware('throttle:5,1');
 Route::post('/auth/register', [AuthController::class, 'register']);
 Route::post('/auth/login', [AuthController::class, 'login']);
 Route::post('/auth/forgot-password', [AuthController::class, 'forgotPassword']);

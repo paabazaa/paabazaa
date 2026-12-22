@@ -302,7 +302,7 @@ export default function LessonPage() {
             <div className="flex items-center justify-between p-4 border-b border-slate-200 dark:border-slate-800">
               <div className="flex items-center gap-2">
                 {course.thumbnail ? (
-                  <img src={course.thumbnail} alt="" className="h-10 w-16 rounded object-cover" />
+                  <img src={course.thumbnail} alt={`${course.title} thumbnail`} className="h-10 w-16 rounded object-cover" />
                 ) : (
                   <div className="h-10 w-16 rounded bg-slate-200 dark:bg-slate-700" />
                 )}

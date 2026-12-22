@@ -360,7 +360,7 @@ export default function InstructorDashboardPage() {
                     <Card key={course.id} className="overflow-hidden hover:shadow-md transition-shadow">
                       <div className="relative aspect-video bg-slate-100 dark:bg-slate-800">
                         {course.thumbnail ? (
-                          <img src={course.thumbnail} alt="" className="h-full w-full object-cover" />
+                          <img src={course.thumbnail} alt={`${course.title} thumbnail`} className="h-full w-full object-cover" />
                         ) : (
                           <div className="flex h-full w-full items-center justify-center">
                             <svg className="h-16 w-16 text-slate-300 dark:text-slate-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
@@ -449,7 +449,7 @@ export default function InstructorDashboardPage() {
                       <div className="flex flex-col sm:flex-row sm:items-center gap-4">
                         <div className="relative h-20 w-32 sm:h-24 sm:w-40 rounded-lg overflow-hidden bg-slate-100 dark:bg-slate-800 flex-shrink-0">
                           {course.thumbnail ? (
-                            <img src={course.thumbnail} alt="" className="h-full w-full object-cover" />
+                            <img src={course.thumbnail} alt={`${course.title} thumbnail`} className="h-full w-full object-cover" />
                           ) : (
                             <div className="flex h-full w-full items-center justify-center">
                               <svg className="h-8 w-8 text-slate-300 dark:text-slate-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">

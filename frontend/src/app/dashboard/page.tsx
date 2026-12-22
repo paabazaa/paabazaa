@@ -434,7 +434,7 @@ export default function DashboardPage() {
                       <Card key={enrollment.id} className="overflow-hidden hover:shadow-md transition-shadow">
                         <div className="relative aspect-video bg-slate-100 dark:bg-slate-800">
                           {enrollment.course.thumbnail ? (
-                            <img src={enrollment.course.thumbnail} alt="" className="h-full w-full object-cover" />
+                            <img src={enrollment.course.thumbnail} alt={`${enrollment.course.title} thumbnail`} className="h-full w-full object-cover" />
                           ) : (
                             <div className="flex h-full w-full items-center justify-center">
                               <svg className="h-16 w-16 text-slate-300 dark:text-slate-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
@@ -482,7 +482,7 @@ export default function DashboardPage() {
                       <Card key={enrollment.id} className="overflow-hidden">
                         <div className="relative aspect-video bg-slate-100 dark:bg-slate-800">
                           {enrollment.course.thumbnail ? (
-                            <img src={enrollment.course.thumbnail} alt="" className="h-full w-full object-cover" />
+                            <img src={enrollment.course.thumbnail} alt={`${enrollment.course.title} thumbnail`} className="h-full w-full object-cover" />
                           ) : (
                             <div className="flex h-full w-full items-center justify-center">
                               <svg className="h-16 w-16 text-slate-300 dark:text-slate-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
@@ -609,7 +609,7 @@ export default function DashboardPage() {
                           <div className="md:w-48 flex-shrink-0">
                             <div className="aspect-video rounded-lg bg-slate-100 dark:bg-slate-800 overflow-hidden">
                               {pathEnrollment.learning_path.thumbnail ? (
-                                <img src={pathEnrollment.learning_path.thumbnail} alt="" className="h-full w-full object-cover" />
+                                <img src={pathEnrollment.learning_path.thumbnail} alt={`${pathEnrollment.learning_path.title} thumbnail`} className="h-full w-full object-cover" />
                               ) : (
                                 <div className="flex h-full w-full items-center justify-center">
                                   <svg className="h-12 w-12 text-slate-300 dark:text-slate-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">

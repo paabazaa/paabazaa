@@ -16,6 +16,7 @@ export default function RegisterPage() {
   const [preview, setPreview] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const set = (key: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setForm({ ...form, [key]: e.target.value });
 
@@ -44,6 +45,13 @@ export default function RegisterPage() {
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    const fe: Record<string, string> = {};
+    if (form.name.trim().length < 2) fe.name = 'Please enter your full name.';
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email)) fe.email = 'Enter a valid email address, like name@example.com.';
+    if (form.password.length < 8) fe.password = 'Use at least 8 characters.';
+    if (form.password_confirmation !== form.password) fe.password_confirmation = 'The two passwords do not match.';
+    setFieldErrors(fe);
+    if (Object.keys(fe).length > 0) return;
     if (!photo) {
       setError('Please upload a clear photo of yourself. It is shown on your ID card.');
       return;
@@ -68,11 +76,11 @@ export default function RegisterPage() {
 
   return (
     <PageShell title="Create your account">
-      <form onSubmit={submit} className="max-w-md space-y-4">
-        <Input label="Full name" type="text" autoComplete="name" required value={form.name} onChange={set('name')} />
-        <Input label="Email" type="email" autoComplete="email" required value={form.email} onChange={set('email')} />
-        <Input label="Password" type="password" autoComplete="new-password" required value={form.password} onChange={set('password')} />
-        <Input label="Confirm password" type="password" autoComplete="new-password" required value={form.password_confirmation} onChange={set('password_confirmation')} />
+      <form onSubmit={submit} noValidate className="max-w-md space-y-4">
+        <Input label="Full name" type="text" autoComplete="name" required value={form.name} onChange={set('name')} error={fieldErrors.name} />
+        <Input label="Email" type="email" autoComplete="email" required value={form.email} onChange={set('email')} error={fieldErrors.email} />
+        <Input label="Password" type="password" autoComplete="new-password" required value={form.password} onChange={set('password')} error={fieldErrors.password} />
+        <Input label="Confirm password" type="password" autoComplete="new-password" required value={form.password_confirmation} onChange={set('password_confirmation')} error={fieldErrors.password_confirmation} />
         <div>
           <label htmlFor="photo" className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">
             Your photo <span className="text-slate-500">(shown on your ID card)</span>

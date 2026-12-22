@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
+import { StickyMobileCta } from '@/components/StickyMobileCta';
 import { Header } from '@/components/layout/Header';
 import { Footer } from '@/components/layout/Footer';
 import { Button } from '@/components/ui/Button';
@@ -301,7 +302,7 @@ export default function HomePage() {
                     {course.thumbnail ? (
                       <img
                         src={course.thumbnail}
-                        alt=""
+                        alt={`${course.title} course thumbnail`}
                         className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
                       />
                     ) : (
@@ -510,6 +511,7 @@ export default function HomePage() {
         </section>
       </main>
 
+      <StickyMobileCta />
       <Footer />
     </div>
   );

@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { PageShell } from '@/components/layout/PageShell';
 
-export const metadata = { title: 'Affiliates' };
+export const metadata = { title: 'Affiliates', description: 'LearnHub partner programme.' };
 
 export default function AffiliatesPage() {
   return (
