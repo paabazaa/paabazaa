@@ -50,6 +50,9 @@ for (const root of roots) {
 
 const failures = [];
 for (const file of files) {
+  // The scanner necessarily contains the sink names and token patterns it detects.
+  if (path.relative(process.cwd(), file) === path.join('scripts', 'security-scan.mjs')) continue;
+
   const source = await readFile(file, 'utf8');
   for (const rule of blocked) {
     if (rule.pattern.test(source)) {
