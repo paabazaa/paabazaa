@@ -1,5 +1,5 @@
 name: Refresh Vulnerable PHP Dependencies
-# Re-run after adding payment entitlement and authentication regression coverage.
+# Re-run after correcting the notification class reference in the authentication tests.
 
 on:
   push:
