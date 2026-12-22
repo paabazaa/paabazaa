@@ -24,6 +24,8 @@ Route::post('/auth/reset-password', [AuthController::class, 'resetPassword'])->m
 Route::get('/auth/email/verify/{id}/{hash}', [AuthController::class, 'verifyEmail'])
     ->middleware('signed')
     ->name('verification.verify');
+Route::post('/auth/email/verify', [AuthController::class, 'sendVerificationEmail'])
+    ->middleware(['auth:sanctum', 'throttle:3,1']);
 
 // Payment gateways call these endpoints directly; never require a learner session.
 Route::post('/payments/webhook/stripe', [PaymentController::class, 'stripeWebhook'])->middleware('throttle:120,1');
@@ -66,7 +68,7 @@ Route::middleware(['auth:sanctum', 'throttle:10,1'])->group(function () {
 });
 
 // Protected routes
-Route::middleware('auth:sanctum')->group(function () {
+Route::middleware(['auth:sanctum', 'verified'])->group(function () {
     // Auth
     Route::post('/auth/logout', [AuthController::class, 'logout']);
     Route::post('/auth/logout-all', [AuthController::class, 'logoutAll']);
@@ -74,8 +76,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::put('/auth/profile', [AuthController::class, 'updateProfile']);
     Route::put('/auth/password', [AuthController::class, 'updatePassword']);
     Route::post('/auth/avatar', [AuthController::class, 'uploadAvatar']);
-    Route::post('/auth/email/verify', [AuthController::class, 'sendVerificationEmail']);
-    Route::post('/auth/email/verify', [AuthController::class, 'sendVerificationEmail'])->middleware('throttle:3,1');
+
 
     // User dashboard
     Route::get('/dashboard', [UserController::class, 'dashboard']);
@@ -155,7 +156,7 @@ Route::middleware('auth:sanctum')->group(function () {
 });
 
 // Instructor routes
-Route::middleware(['auth:sanctum', 'role:instructor,admin'])->prefix('instructor')->group(function () {
+Route::middleware(['auth:sanctum', 'verified', 'role:instructor,admin'])->prefix('instructor')->group(function () {
     // Courses
     Route::get('/courses', [CourseController::class, 'instructorIndex']);
     Route::post('/courses', [CourseController::class, 'store']);
@@ -202,7 +203,7 @@ Route::middleware(['auth:sanctum', 'role:instructor,admin'])->prefix('instructor
 });
 
 // Admin routes
-Route::middleware(['auth:sanctum', 'role:admin'])->prefix('admin')->group(function () {
+Route::middleware(['auth:sanctum', 'verified', 'role:admin'])->prefix('admin')->group(function () {
     // Users
     Route::get('/users', [UserController::class, 'adminIndex']);
     Route::get('/users/{user}', [UserController::class, 'adminShow']);
