@@ -2,14 +2,6 @@ name: Frontend CI (Reusable)
 
 on:
   workflow_call:
-  push:
-    branches:
-      - main
-      - security/hardening-audit
-  pull_request:
-    branches:
-      - main
-
 permissions:
   contents: read
 
