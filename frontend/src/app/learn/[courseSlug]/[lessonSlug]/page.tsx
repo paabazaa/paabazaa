@@ -470,7 +470,7 @@ export default function LessonPage() {
                     qualities={['1080p', '720p', '480p', '360p']}
                     onQualityChange={handleQualityChange}
                     captions={currentLesson.transcript ? [{ language: 'en', src: '', label: 'English' }] : []}
-                    selectedCaption={caption}
+                    selectedCaption={caption ?? undefined}
                     onCaptionChange={handleCaptionChange}
                   />
                 </div>
