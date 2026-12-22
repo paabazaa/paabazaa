@@ -145,6 +145,18 @@ class AssessmentController extends Controller
             ], 422);
         }
 
+        $timeLimit = $attempt->assessment->time_limit_minutes;
+        if ($timeLimit && $attempt->started_at
+            && $attempt->started_at->copy()->addMinutes($timeLimit)->isPast()) {
+            $attempt->submit();
+
+            return response()->json([
+                'success' => false,
+                'message' => 'The assessment time limit expired. Your current answers have been submitted.',
+                'data' => $attempt->fresh(),
+            ], 422);
+        }
+
         $validator = Validator::make($request->all(), [
             'answers' => 'required|array|max:100',
         ]);
