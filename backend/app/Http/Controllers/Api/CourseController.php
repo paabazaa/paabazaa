@@ -137,7 +137,10 @@ class CourseController extends Controller
                 ->whereIn('status', ['active', 'completed'])
                 ->first()
             : null;
-        $isEnrolled = $enrollment !== null;
+        $isEnrolled = $enrollment !== null && $enrollment->hasAccess();
+        if (!$isEnrolled) {
+            $enrollment = null;
+        }
         $canAccess = $isOwnerOrAdmin || $isEnrolled;
 
         $course->load([
@@ -186,10 +189,11 @@ class CourseController extends Controller
             ], 404);
         }
 
-        $enrolled = $user && Enrollment::where('user_id', $user->id)
+        $enrollment = $user ? Enrollment::where('user_id', $user->id)
             ->where('course_id', $course->id)
             ->whereIn('status', ['active', 'completed'])
-            ->exists();
+            ->first() : null;
+        $enrolled = $enrollment !== null && $enrollment->hasAccess();
         $canAccess = $isOwnerOrAdmin || $enrolled;
 
         $modules = $course->modules()
