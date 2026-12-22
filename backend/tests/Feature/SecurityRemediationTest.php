@@ -985,7 +985,9 @@ class SecurityRemediationTest extends TestCase
             'admin_mfa_enabled' => false,
         ]);
 
-        Sanctum::actingAs($admin, ['mfa:setup']);
+        $token = $admin->createToken('mfa-setup', ['mfa:setup'])->plainTextToken;
+        $this->withHeader('Authorization', 'Bearer ' . $token);
+
         $firstSecret = $this->postJson('/api/admin/mfa/setup')
             ->assertOk()
             ->json('data.secret');
