@@ -663,7 +663,7 @@ class PaymentController extends Controller
             );
         } elseif ($payment->learning_path_id) {
             // Create learning path enrollment
-            $enrollment = \\App\\Models\\LearningPathEnrollment::firstOrNew([
+            $enrollment = \App\Models\LearningPathEnrollment::firstOrNew([
                 'user_id' => $payment->user_id,
                 'learning_path_id' => $payment->learning_path_id,
             ]);
