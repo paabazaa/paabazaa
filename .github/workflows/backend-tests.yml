@@ -39,9 +39,17 @@ jobs:
           extensions: dom, curl, libxml, mbstring, zip, pcntl, pdo, sqlite, pdo_sqlite
           coverage: none
 
+      - name: Validate Composer manifest and lockfile
+        working-directory: backend
+        run: composer validate --strict
+
       - name: Install Composer dependencies
         working-directory: backend
         run: composer install --prefer-dist --no-interaction --no-progress
+
+      - name: Audit locked PHP dependencies
+        working-directory: backend
+        run: composer audit --locked
 
       - name: Copy environment file
         working-directory: backend
