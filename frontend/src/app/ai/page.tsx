@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import Link from 'next/link';
 import { Header } from '@/components/layout/Header';
 import { Footer } from '@/components/layout/Footer';
 import { Button } from '@/components/ui/Button';
@@ -57,7 +58,7 @@ export default function AiFeaturesPage() {
     setLoading(true);
     setError(null);
     try {
-      const response = await api.post<{ data: StudyPlan[] }>('/ai/generate-study-plan', {
+      const response = await api.post<StudyPlan[]>('/ai/generate-study-plan', {
         goal: studyPlanGoal,
         hours_per_week: hoursPerWeek,
         duration_weeks: durationWeeks,
@@ -80,7 +81,7 @@ export default function AiFeaturesPage() {
     setError(null);
     setShowAnswers(false);
     try {
-      const response = await api.post<{ data: { questions: PracticeQuestion[] } }>('/ai/generate-practice-questions', {
+      const response = await api.post<{ questions: PracticeQuestion[] }>('/ai/generate-practice-questions', {
         topic: practiceTopic,
         question_type: questionType,
         count: questionCount,
@@ -101,7 +102,7 @@ export default function AiFeaturesPage() {
   const fetchRecommendations = async () => {
     setLoading(true);
     try {
-      const response = await api.post<{ data: { recommendations: any[] } }>('/ai/recommend-courses', {});
+      const response = await api.post<{ recommendations: any[] }>('/ai/recommend-courses', {});
       if (response.success) {
         setRecommendations(response.data.recommendations);
       }
@@ -440,7 +441,7 @@ export default function AiFeaturesPage() {
                               { value: false, label: 'False' },
                             ].map((option) => (
                               <label
-                                key={option.value}
+                                key={option.label}
                                 className={`flex items-center gap-3 p-3 rounded-lg border cursor-pointer transition-colors ${
                                   showAnswers && question.correct_answer?.value === option.value
                                     ? 'border-green-500 bg-green-50 dark:bg-green-900/20'
@@ -538,9 +539,12 @@ export default function AiFeaturesPage() {
                             <div className="flex items-center justify-between text-sm">
                               <span className="text-slate-500 dark:text-slate-400">~{rec.estimated_hours}h</span>
                               {rec.course && (
-                                <Button variant="ghost" size="sm" asChild>
-                                  <a href={`/courses/${rec.course.slug}`}>View Course</a>
-                                </Button>
+                                <Link
+                                  href={`/courses/${rec.course.slug}`}
+                                  className="inline-flex items-center rounded-lg px-3 py-1.5 text-sm font-medium text-primary-600 hover:bg-slate-100 dark:text-primary-400 dark:hover:bg-slate-800"
+                                >
+                                  View Course
+                                </Link>
                               )}
                             </div>
                           </div>
