@@ -17,6 +17,7 @@ use App\Models\Assessment;
 use App\Models\AssessmentAttempt;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Auth\Notifications\VerifyEmail;
 use Laravel\Sanctum\Sanctum;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use App\Http\Middleware\RequireAdminMfa;
@@ -688,7 +689,7 @@ class SecurityRemediationTest extends TestCase
         $response->assertJsonMissingPath('data.token');
         Notification::assertSentTo(
             User::where('email', $response->json('data.user.email'))->firstOrFail(),
-            \Illuminate\Auth\Notifications\VerifyEmail::class
+            VerifyEmail::class
         );
     }
 
