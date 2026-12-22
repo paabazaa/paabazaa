@@ -794,11 +794,23 @@ class PaymentController extends Controller
 
         $amount = 0;
         if ($request->course_id) {
-            $course = Course::find($request->course_id);
-            $amount = $course?->effective_price ?? 0;
+            $course = Course::where('status', 'published')->find($request->course_id);
+            if (!$course) {
+                return response()->json(['success' => false, 'message' => 'Course not found or unpublished'], 404);
+            }
+            $amount = $course->effective_price;
         } elseif ($request->learning_path_id) {
             $path = \App\Models\LearningPath::where('status', 'published')->find($request->learning_path_id);
-            $amount = $path?->courses()->where('courses.status', 'published')->sum('price') ?? 0;
+            if (!$path) {
+                return response()->json(['success' => false, 'message' => 'Learning path not found or unpublished'], 404);
+            }
+            $pathCourses = $path->courses()->where('courses.status', 'published')
+                ->get(['courses.id', 'courses.price', 'courses.sale_price', 'courses.price_type', 'courses.currency']);
+            $currencies = $pathCourses->pluck('currency')->filter()->unique();
+            if ($currencies->count() > 1) {
+                return response()->json(['success' => false, 'message' => 'Learning path courses must use the same currency'], 422);
+            }
+            $amount = $pathCourses->sum(fn ($course) => $course->effective_price);
         } elseif ($request->subscription_id) {
             $plan = Subscription::where('is_active', true)->find($request->subscription_id);
             $amount = (float) ($plan?->price ?? 0);
