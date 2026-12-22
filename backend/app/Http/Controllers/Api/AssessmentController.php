@@ -27,6 +27,10 @@ class AssessmentController extends Controller
             ->whereIn('status', ['active', 'completed'])
             ->first();
 
+        if ($enrollment && !$enrollment->hasAccess()) {
+            $enrollment = null;
+        }
+
         $canAccess = $enrollment
             || ($user->isInstructor() && $course->instructor_id === $user->id)
             || $user->isAdmin();
@@ -74,7 +78,7 @@ class AssessmentController extends Controller
             ->where('status', 'active')
             ->first();
 
-        if (!$enrollment) {
+        if (!$enrollment || !$enrollment->hasAccess()) {
             return response()->json([
                 'success' => false,
                 'message' => 'Enrollment required',
