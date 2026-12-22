@@ -68,8 +68,20 @@ class Coupon extends Model
         if ($this->applies_to === 'all') {
             return true;
         }
-        $ids = $this->applicable_ids ?? [];
-        return in_array($id, $ids);
+
+        $expectedScope = match ($type) {
+            'course' => 'specific_courses',
+            'learning_path' => 'specific_paths',
+            'subscription' => 'subscriptions',
+            default => null,
+        };
+
+        if (!$expectedScope || $this->applies_to !== $expectedScope || $id === null) {
+            return false;
+        }
+
+        $ids = array_map('intval', $this->applicable_ids ?? []);
+        return in_array((int) $id, $ids, true);
     }
 
     public function calculateDiscount(float $amount): float
