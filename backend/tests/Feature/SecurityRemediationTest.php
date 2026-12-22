@@ -4,6 +4,8 @@ namespace Tests\Feature;
 
 use Tests\TestCase;
 use App\Models\User;
+use App\Models\Enrollment;
+use App\Models\UserSubscription;
 use App\Models\Category;
 use App\Models\Course;
 use App\Models\Module;
@@ -438,6 +440,36 @@ class SecurityRemediationTest extends TestCase
             'status' => 'active',
             'enrollment_type' => 'purchased',
         ]);
+    }
+
+    public function test_subscription_enrollment_is_denied_after_subscription_revocation(): void
+    {
+        $enrollment = new Enrollment([
+            'status' => 'active',
+            'enrollment_type' => 'subscription',
+            'expires_at' => now()->addDay(),
+        ]);
+        $enrollment->setRelation('userSubscription', new UserSubscription([
+            'status' => 'cancelled',
+            'current_period_end' => now()->addDay(),
+        ]));
+
+        $this->assertFalse($enrollment->hasAccess());
+    }
+
+    public function test_subscription_enrollment_expires_at_period_end(): void
+    {
+        $enrollment = new Enrollment([
+            'status' => 'active',
+            'enrollment_type' => 'subscription',
+            'expires_at' => now()->subMinute(),
+        ]);
+        $enrollment->setRelation('userSubscription', new UserSubscription([
+            'status' => 'active',
+            'current_period_end' => now()->addDay(),
+        ]));
+
+        $this->assertFalse($enrollment->hasAccess());
     }
 
 }
