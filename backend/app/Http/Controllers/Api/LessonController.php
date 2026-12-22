@@ -78,7 +78,8 @@ class LessonController extends Controller
         $user = Auth::user();
 
         $course = $lesson->module->course;
-        if ($course->status !== 'published' && (!$user || (!$user->isAdmin() && $course->instructor_id !== $user->id))) {
+        $isOwnerOrAdmin = $user && ($user->isAdmin() || $course->instructor_id === $user->id);
+        if (($course->status !== 'published' || !$lesson->is_published) && !$isOwnerOrAdmin) {
             return response()->json(['success' => false, 'message' => 'Lesson not found'], 404);
         }
 
@@ -169,7 +170,7 @@ class LessonController extends Controller
         }
 
         $lesson = Lesson::find($request->lesson_id);
-        if (!$lesson || $lesson->module->course_id !== $enrollment->course_id) {
+        if (!$lesson || !$lesson->is_published || $lesson->module->course_id !== $enrollment->course_id) {
             return response()->json([
                 'success' => false,
                 'message' => 'Lesson not found in this course',
@@ -235,7 +236,7 @@ class LessonController extends Controller
             ->where('status', 'active')
             ->first();
 
-        if (!$enrollment) {
+        if (!$enrollment || !$enrollment->hasAccess()) {
             return response()->json([
                 'success' => false,
                 'message' => 'Not enrolled in this course',
@@ -243,7 +244,7 @@ class LessonController extends Controller
         }
 
         $lesson = Lesson::find($request->lesson_id);
-        if (!$lesson || $lesson->module->course_id !== $enrollment->course_id) {
+        if (!$lesson || !$lesson->is_published || $lesson->module->course_id !== $enrollment->course_id) {
             return response()->json([
                 'success' => false,
                 'message' => 'Lesson not found in this course',
