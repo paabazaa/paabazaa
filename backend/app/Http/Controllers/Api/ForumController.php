@@ -180,7 +180,7 @@ class ForumController extends Controller
             return response()->json(['success' => false, 'message' => 'Post not found'], 404);
         }
 
-        return response()->json(['success' => true, 'data' => $post->load(['user:id,name', 'user.profile', 'replies.user:id,name', 'replies.user.profile'])]);
+        return response()->json(['success' => true, 'data' => $post->load(['user:id,name', 'user.profile:id,user_id,avatar,headline,bio,website,linkedin,twitter,github', 'replies.user:id,name', 'replies.user.profile:id,user_id,avatar,headline,bio,website,linkedin,twitter,github'])]);
     }
 
     public function updatePost(Request $request, ForumPost $post): JsonResponse
