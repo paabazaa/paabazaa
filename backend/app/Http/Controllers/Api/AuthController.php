@@ -92,6 +92,18 @@ class AuthController extends Controller
             ], 403);
         }
 
+        if ($user->isAdmin() && $user->admin_mfa_enabled) {
+            $otp = (string) $request->input('otp', '');
+            if (!$this->verifyTotp((string) $user->admin_mfa_secret, $otp)) {
+                Auth::logout();
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Administrator authenticator code is required or invalid',
+                    'requires_mfa' => true,
+                ], 403);
+            }
+        }
+
         if (!$user->hasVerifiedEmail()) {
             return response()->json([
                 'success' => false,
@@ -374,4 +386,101 @@ class AuthController extends Controller
             ? response()->json(['success' => true, 'message' => 'Password reset successfully'])
             : response()->json(['success' => false, 'message' => 'Invalid or expired token'], 422);
     }
+
+    public function setupAdminMfa(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        if (!$user->isAdmin()) {
+            return response()->json(['success' => false, 'message' => 'Forbidden'], 403);
+        }
+
+        $secret = $this->base32Encode(random_bytes(20));
+        $user->admin_mfa_secret = $secret;
+        $user->admin_mfa_enabled = false;
+        $user->save();
+
+        $label = rawurlencode(config('app.name', 'Learning Platform') . ':' . $user->email);
+        $issuer = rawurlencode(config('app.name', 'Learning Platform'));
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Scan the authenticator URI and confirm with a current code. This secret is shown only during setup.',
+            'data' => [
+                'secret' => $secret,
+                'otpauth_uri' => "otpauth://totp/{$label}?secret={$secret}&issuer={$issuer}&algorithm=SHA1&digits=6&period=30",
+            ],
+        ]);
+    }
+
+    public function confirmAdminMfa(Request $request): JsonResponse
+    {
+        $validator = Validator::make($request->all(), ['otp' => 'required|digits:6']);
+        if ($validator->fails()) {
+            return response()->json(['success' => false, 'message' => 'A six-digit authenticator code is required'], 422);
+        }
+
+        $user = $request->user();
+        if (!$user->isAdmin() || !$user->admin_mfa_secret || !$this->verifyTotp($user->admin_mfa_secret, $request->otp)) {
+            return response()->json(['success' => false, 'message' => 'Invalid MFA setup code'], 422);
+        }
+
+        $user->admin_mfa_enabled = true;
+        $user->save();
+
+        return response()->json(['success' => true, 'message' => 'Administrator MFA enabled']);
+    }
+
+    private function verifyTotp(string $base32Secret, string $code): bool
+    {
+        if (!preg_match('/^\d{6}$/', $code)) return false;
+        $secret = $this->base32Decode($base32Secret);
+        if ($secret === '') return false;
+
+        $counter = (int) floor(time() / 30);
+        for ($offset = -1; $offset <= 1; $offset++) {
+            $value = $counter + $offset;
+            $binaryCounter = pack('N2', ($value >> 32) & 0xffffffff, $value & 0xffffffff);
+            $hash = hash_hmac('sha1', $binaryCounter, $secret, true);
+            $index = ord($hash[19]) & 0x0f;
+            $number = ((ord($hash[$index]) & 0x7f) << 24)
+                | ((ord($hash[$index + 1]) & 0xff) << 16)
+                | ((ord($hash[$index + 2]) & 0xff) << 8)
+                | (ord($hash[$index + 3]) & 0xff);
+            if (hash_equals(str_pad((string) ($number % 1000000), 6, '0', STR_PAD_LEFT), $code)) return true;
+        }
+
+        return false;
+    }
+
+    private function base32Encode(string $data): string
+    {
+        $alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+        $bits = '';
+        foreach (str_split($data) as $character) {
+            $bits .= str_pad(decbin(ord($character)), 8, '0', STR_PAD_LEFT);
+        }
+        $encoded = '';
+        foreach (str_split($bits, 5) as $chunk) {
+            if (strlen($chunk) === 5) $encoded .= $alphabet[bindec($chunk)];
+        }
+        return $encoded;
+    }
+
+    private function base32Decode(string $encoded): string
+    {
+        $alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+        $encoded = strtoupper(rtrim($encoded, '='));
+        $bits = '';
+        foreach (str_split($encoded) as $character) {
+            $position = strpos($alphabet, $character);
+            if ($position === false) return '';
+            $bits .= str_pad(decbin($position), 5, '0', STR_PAD_LEFT);
+        }
+        $decoded = '';
+        foreach (str_split($bits, 8) as $chunk) {
+            if (strlen($chunk) === 8) $decoded .= chr(bindec($chunk));
+        }
+        return $decoded;
+    }
+
 }
