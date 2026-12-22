@@ -214,7 +214,7 @@ class PaymentController extends Controller
                     'amount' => (int) round(((float) $payment->amount) * 100),
                     'currency' => strtoupper($payment->currency),
                     'reference' => $payment->payment_reference,
-                    'callback_url' => config('app.frontend_url', config('app.url')) . '/payment/callback',
+                    'callback_url' => config('app.frontend_url', env('FRONTEND_URL', config('app.url'))) . '/payment/callback',
                     'metadata' => ['payment_reference' => $payment->payment_reference, 'user_id' => $user->id],
                 ])->throw()->json();
 
