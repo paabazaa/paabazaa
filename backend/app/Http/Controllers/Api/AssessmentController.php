@@ -498,7 +498,7 @@ class AssessmentController extends Controller
         }
 
         $attempts = $assessment->attempts()
-            ->with('user.profile')
+            ->with(['user:id,name', 'user.profile:id,user_id,avatar,headline'])
             ->latest()
             ->paginate(20);
 
@@ -519,7 +519,7 @@ class AssessmentController extends Controller
             ], 403);
         }
 
-        $attempt->load(['user.profile', 'assessment.questions']);
+        $attempt->load(['user:id,name', 'user.profile:id,user_id,avatar,headline', 'assessment.questions']);
 
         return response()->json([
             'success' => true,
