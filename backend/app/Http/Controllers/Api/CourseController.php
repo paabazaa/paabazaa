@@ -141,7 +141,8 @@ class CourseController extends Controller
         $canAccess = $isOwnerOrAdmin || $isEnrolled;
 
         $course->load([
-            'instructor.profile',
+            'instructor:id,name',
+            'instructor.profile:id,user_id,avatar,headline,bio,website,linkedin,twitter,github',
             'category',
             'modules.lessons' => function ($query) use ($isOwnerOrAdmin) {
                 if (!$isOwnerOrAdmin) {
@@ -228,7 +229,7 @@ class CourseController extends Controller
 
     public function reviews(Course $course, Request $request): JsonResponse
     {
-        $query = $course->reviews()->with('user.profile')->latest();
+        $query = $course->reviews()->with(['user:id,name', 'user.profile:id,user_id,avatar,headline'])->latest();
 
         $perPage = min($request->get('per_page', 10), 50);
         $reviews = $query->paginate($perPage);
