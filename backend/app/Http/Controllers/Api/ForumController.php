@@ -185,6 +185,9 @@ class ForumController extends Controller
 
     public function updatePost(Request $request, ForumPost $post): JsonResponse
     {
+        if (!$this->canViewForum($request->user(), $post->forum)) {
+            return response()->json(['success' => false, 'message' => 'Post not found'], 404);
+        }
         if ($post->user_id !== $request->user()->id && !$this->canManageForum($request->user(), $post->forum)) {
             return response()->json(['success' => false, 'message' => 'Forbidden'], 403);
         }
@@ -204,6 +207,9 @@ class ForumController extends Controller
 
     public function deletePost(Request $request, ForumPost $post): JsonResponse
     {
+        if (!$this->canViewForum($request->user(), $post->forum)) {
+            return response()->json(['success' => false, 'message' => 'Post not found'], 404);
+        }
         if ($post->user_id !== $request->user()->id && !$this->canManageForum($request->user(), $post->forum)) {
             return response()->json(['success' => false, 'message' => 'Forbidden'], 403);
         }
@@ -362,7 +368,7 @@ class ForumController extends Controller
     private function canManageForum($user, Forum $forum): bool
     {
         return $user->isAdmin()
-            || $forum->created_by === $user->id
+            || ($user->isInstructor() && !$forum->course_id && $forum->created_by === $user->id)
             || ($forum->course && $forum->course->instructor_id === $user->id);
     }
 }
