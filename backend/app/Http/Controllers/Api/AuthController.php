@@ -336,7 +336,7 @@ class AuthController extends Controller
     public function forgotPassword(Request $request): JsonResponse
     {
         $validator = Validator::make($request->all(), [
-            'email' => 'required|string|email|exists:users,email',
+            'email' => 'required|string|email|max:255',
         ]);
 
         if ($validator->fails()) {
@@ -351,9 +351,14 @@ class AuthController extends Controller
             $request->only('email')
         );
 
-        return $status === \Password::RESET_LINK_SENT
-            ? response()->json(['success' => true, 'message' => 'Reset link sent to your email'])
-            : response()->json(['success' => false, 'message' => 'Unable to send reset link'], 500);
+        if (in_array($status, [\Password::RESET_LINK_SENT, \Password::INVALID_USER], true)) {
+            return response()->json([
+                'success' => true,
+                'message' => 'If the account exists, password reset instructions will be sent to its email address.',
+            ]);
+        }
+
+        return response()->json(['success' => false, 'message' => 'Unable to process the password reset request'], 500);
     }
 
     public function resetPassword(Request $request): JsonResponse
