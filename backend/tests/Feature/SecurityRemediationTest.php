@@ -999,4 +999,27 @@ class SecurityRemediationTest extends TestCase
         $this->assertSame($firstSecret, $admin->fresh()->admin_mfa_secret);
     }
 
+
+    public function test_unverified_admin_does_not_consume_mfa_recovery_code(): void
+    {
+        $adminRole = Role::where('name', 'admin')->firstOrFail();
+        $recoveryCode = 'ABCDEF123456';
+        $admin = User::factory()->create([
+            'role_id' => $adminRole->id,
+            'email_verified_at' => null,
+            'admin_mfa_enabled' => true,
+            'admin_mfa_secret' => 'JBSWY3DPEHPK3PXP',
+            'admin_mfa_recovery_codes' => [Hash::make($recoveryCode)],
+        ]);
+
+        $this->postJson('/api/auth/login', [
+            'email' => $admin->email,
+            'password' => 'password',
+            'recovery_code' => $recoveryCode,
+        ])->assertForbidden()
+            ->assertJsonPath('requires_verification', true);
+
+        $this->assertCount(1, $admin->fresh()->admin_mfa_recovery_codes);
+    }
+
 }
