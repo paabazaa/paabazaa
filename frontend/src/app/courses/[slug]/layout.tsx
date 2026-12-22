@@ -1,13 +1,11 @@
-import { connection } from 'next/server';
+export const instant = false;
 
-export default async function CourseSlugLayout({
+export default function CourseSlugLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  // Course detail is fetched client-side from the API; do not prerender
-  // this parameterized route with request-time metadata/data assumptions.
-  await connection();
-
+  // Course details are fetched from the API after navigation, so render this
+  // parameterized route on demand rather than forcing prerender-time data access.
   return children;
 }
