@@ -108,6 +108,25 @@ class SecurityRemediationTest extends TestCase
         $this->assertSame(403, $response->getStatusCode());
     }
 
+    public function test_legacy_wildcard_tokens_cannot_access_administrator_routes(): void
+    {
+        $token = new class {
+            public array $abilities = ['*'];
+        };
+        $user = new class($token) {
+            public bool $admin_mfa_enabled = true;
+            public function __construct(private object $token) {}
+            public function isAdmin(): bool { return true; }
+            public function currentAccessToken(): object { return $this->token; }
+        };
+
+        $request = Request::create('/api/admin/users', 'GET');
+        $request->setUserResolver(fn () => $user);
+        $response = (new RequireAdminMfa())->handle($request, fn () => new Response('allowed'));
+
+        $this->assertSame(403, $response->getStatusCode());
+    }
+
     public function test_administrator_routes_require_admin_access_token_ability(): void
     {
         $token = new class {
