@@ -4,12 +4,20 @@ namespace Tests\Feature;
 
 use Tests\TestCase;
 use App\Models\User;
+use App\Models\Category;
+use App\Models\Course;
+use App\Models\Module;
+use App\Models\Lesson;
+use App\Models\Role;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use App\Http\Middleware\RequireAdminMfa;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 class SecurityRemediationTest extends TestCase
 {
+    use RefreshDatabase;
+
     public function test_stripe_webhook_rejects_an_invalid_signature(): void
     {
         config(['services.stripe.webhook_secret' => 'test-signing-secret']);
@@ -79,7 +87,7 @@ class SecurityRemediationTest extends TestCase
     public function test_administrator_routes_block_accounts_without_confirmed_mfa(): void
     {
         $token = new class {
-            public array $abilities = ['mfa:setup'];
+            public function can(string $ability): bool { return $ability === 'mfa:setup'; }
         };
         $user = new class($token) {
             public bool $admin_mfa_enabled = false;
@@ -98,7 +106,7 @@ class SecurityRemediationTest extends TestCase
     public function test_administrator_routes_require_admin_access_token_ability(): void
     {
         $token = new class {
-            public array $abilities = ['admin:access'];
+            public function can(string $ability): bool { return $ability === 'admin:access'; }
         };
         $user = new class($token) {
             public bool $admin_mfa_enabled = true;
@@ -112,6 +120,64 @@ class SecurityRemediationTest extends TestCase
         $response = (new RequireAdminMfa())->handle($request, fn () => new Response('allowed'));
 
         $this->assertSame(200, $response->getStatusCode());
+    }
+
+
+    public function test_public_course_detail_does_not_expose_paid_lesson_content(): void
+    {
+        $course = $this->createPublishedCourseWithPaidLesson();
+
+        $response = $this->getJson('/api/courses/' . $course->id)->assertOk();
+        $response->assertJsonMissingPath('data.course.modules.0.lessons.0.content');
+        $response->assertJsonMissingPath('data.course.modules.0.lessons.0.video_url');
+    }
+
+    public function test_public_curriculum_does_not_expose_paid_lesson_content(): void
+    {
+        $course = $this->createPublishedCourseWithPaidLesson();
+
+        $response = $this->getJson('/api/courses/' . $course->id . '/curriculum')->assertOk();
+        $response->assertJsonMissingPath('data.0.lessons.0.content');
+        $response->assertJsonMissingPath('data.0.lessons.0.video_url');
+    }
+
+    private function createPublishedCourseWithPaidLesson(): Course
+    {
+        $instructorRole = Role::where('name', 'instructor')->firstOrFail();
+        $instructor = User::factory()->create(['role_id' => $instructorRole->id]);
+        $category = Category::create([
+            'name' => 'Security Test',
+            'slug' => 'security-test-' . uniqid(),
+            'is_active' => true,
+        ]);
+        $course = Course::create([
+            'title' => 'Security Test Course',
+            'slug' => 'security-test-course-' . uniqid(),
+            'short_description' => 'Test course',
+            'description' => 'Test description',
+            'instructor_id' => $instructor->id,
+            'category_id' => $category->id,
+            'status' => 'published',
+            'price_type' => 'paid',
+            'price' => 99,
+            'published_at' => now(),
+        ]);
+        $module = Module::create([
+            'course_id' => $course->id,
+            'title' => 'Private module',
+            'is_published' => true,
+        ]);
+        Lesson::create([
+            'module_id' => $module->id,
+            'title' => 'Paid lesson',
+            'type' => 'video',
+            'content' => 'Private paid lesson body',
+            'video_url' => 'https://video.example/private',
+            'is_free_preview' => false,
+            'is_published' => true,
+        ]);
+
+        return $course;
     }
 
 }
