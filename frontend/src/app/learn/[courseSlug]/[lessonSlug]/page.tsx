@@ -497,7 +497,7 @@ export default function LessonPage() {
               {/* Text Content */}
               {currentLesson.type === 'text' && currentLesson.content && (
                 <div className="prose prose-slate dark:prose-invert max-w-none mb-8">
-                  <div dangerouslySetInnerHTML={{ __html: currentLesson.content }} />
+                  <div className="whitespace-pre-wrap">{currentLesson.content}</div>
                 </div>
               )}
 
