@@ -80,7 +80,7 @@ jobs:
         run: pnpm security:scan
       - name: Lint security-changed frontend files
         working-directory: frontend
-        run: "pnpm exec eslint --rule 'prettier/prettier: off' src/components/payments/PaymentForm.tsx src/app/payment/callback/page.tsx src/app/login/page.tsx src/app/register/page.tsx src/app/admin/mfa/page.tsx src/app/courses/[slug]/layout.tsx src/app/assessments/[assessmentId]/layout.tsx src/app/forums/[id]/layout.tsx src/app/learn/[courseSlug]/[lessonSlug]/layout.tsx src/app/verify/[certificateNumber]/layout.tsx src/app/search/layout.tsx src/app/payment/callback/layout.tsx"
+        run: "pnpm exec eslint --rule 'prettier/prettier: off' src/components/payments/PaymentForm.tsx src/app/payment/callback/page.tsx src/app/login/page.tsx src/app/register/page.tsx src/app/admin/mfa/page.tsx src/app/courses/[slug]/layout.tsx src/app/assessments/[assessmentId]/layout.tsx src/app/forums/[id]/layout.tsx src/app/learn/[courseSlug]/[lessonSlug]/layout.tsx src/app/verify/[certificateNumber]/layout.tsx src/app/search/page.tsx"
       - name: Type check
         working-directory: frontend
         run: pnpm type-check
