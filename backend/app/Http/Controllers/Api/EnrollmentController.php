@@ -106,7 +106,7 @@ class EnrollmentController extends Controller
                 'status' => 'active',
                 'enrollment_type' => 'subscription',
                 'price_paid' => 0,
-                'subscription_id' => $activeSubscription->id,
+                'user_subscription_id' => $activeSubscription->id,
                 'expires_at' => $activeSubscription->current_period_end,
                 'enrolled_at' => now(),
                 'started_at' => now(),
