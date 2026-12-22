@@ -18,7 +18,7 @@ return new class extends Migration
     public function down(): void
     {
         Schema::table('users', function (Blueprint $table) {
-            $table->dropColumn(['admin_mfa_secret', 'admin_mfa_enabled']);
+            $table->dropColumn(['admin_mfa_secret', 'admin_mfa_enabled', 'admin_mfa_last_used_counter']);
         });
     }
 };
