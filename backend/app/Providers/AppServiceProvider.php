@@ -23,7 +23,12 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         RateLimiter::for('ai', function (Request $request) {
-            return Limit::perMinute(10)->by($request->user()?->getAuthIdentifier() ?? $request->ip());
+            $key = $request->user()?->getAuthIdentifier() ?? $request->ip();
+
+            return [
+                Limit::perMinute(10)->by('ai-minute:' . $key),
+                Limit::perDay(100)->by('ai-day:' . $key),
+            ];
         });
 
         RateLimiter::for('avatar-upload', function (Request $request) {
