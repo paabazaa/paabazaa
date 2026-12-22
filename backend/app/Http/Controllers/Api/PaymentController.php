@@ -350,7 +350,7 @@ class PaymentController extends Controller
             $verified = Http::withToken($secret)->acceptJson()->timeout(15)
                 ->get('https://api.paystack.co/refund/' . rawurlencode((string) $refundId))
                 ->throw()->json();
-        } catch (\\Throwable $exception) {
+        } catch (\Throwable $exception) {
             Log::warning('Paystack refund verification request failed', ['refund_id' => $refundId]);
             return;
         }
@@ -396,6 +396,7 @@ class PaymentController extends Controller
             foreach ($requests as &$request) {
                 if ((string) ($request['provider_refund_id'] ?? '') === $refundId) {
                     if (($request['status'] ?? null) === 'succeeded') return;
+                    if ($this->toMinorUnits((float) ($request['amount'] ?? 0), $currency) !== $minorAmount) return;
                     $request['status'] = 'succeeded';
                     $request['confirmed_at'] = now()->toISOString();
                     $matched = true;
@@ -407,7 +408,6 @@ class PaymentController extends Controller
             if (!$matched) return;
 
             $metadata['refund_requests'] = $requests;
-            $factor = in_array(strtoupper($currency), ['BIF', 'CLP', 'DJF', 'GNF', 'JPY', 'KMF', 'KRW', 'MGA', 'PYG', 'RWF', 'UGX', 'VND', 'VUV', 'XAF', 'XOF', 'XPF'], true) ? 1 : 100;
             $metadata['refund_amount_confirmed'] = collect($requests)
                 ->where('status', 'succeeded')
                 ->sum(fn ($item) => (float) ($item['amount'] ?? 0));
@@ -427,7 +427,7 @@ class PaymentController extends Controller
             }
 
             if ($fullRefund && $locked->learning_path_id) {
-                \\App\\Models\\LearningPathEnrollment::where('user_id', $locked->user_id)
+                \App\Models\LearningPathEnrollment::where('user_id', $locked->user_id)
                     ->where('learning_path_id', $locked->learning_path_id)
                     ->where('status', 'active')
                     ->update(['status' => 'refunded']);
