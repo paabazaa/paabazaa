@@ -255,26 +255,19 @@ class PaymentController extends Controller
     public function stripeWebhook(Request $request): JsonResponse
     {
         $payload = $request->getContent();
-        $sigHeader = $request->header('Stripe-Signature');
-        $endpointSecret = config('services.stripe.webhook_secret');
-
-        // In production, verify webhook signature
-        // $event = \Stripe\Webhook::constructEvent($payload, $sigHeader, $endpointSecret);
+        if (!$this->validStripeSignature($payload, $request->header('Stripe-Signature'), config('services.stripe.webhook_secret'))) {
+            return response()->json(['success' => false, 'message' => 'Invalid webhook signature'], 401);
+        }
 
         $event = json_decode($payload, true);
-
-        if (!$event) {
+        if (!is_array($event) || empty($event['type']) || empty($event['data']['object'])) {
             return response()->json(['success' => false], 400);
         }
 
-        // Handle the event
-        switch ($event['type']) {
-            case 'payment_intent.succeeded':
-                $this->handleStripePaymentSuccess($event['data']['object']);
-                break;
-            case 'payment_intent.payment_failed':
-                $this->handleStripePaymentFailed($event['data']['object']);
-                break;
+        if ($event['type'] === 'payment_intent.succeeded') {
+            $this->handleStripePaymentSuccess($event['data']['object']);
+        } elseif ($event['type'] === 'payment_intent.payment_failed') {
+            $this->handleStripePaymentFailed($event['data']['object']);
         }
 
         return response()->json(['success' => true]);
@@ -283,17 +276,31 @@ class PaymentController extends Controller
     private function handleStripePaymentSuccess(array $paymentIntent): void
     {
         $reference = $paymentIntent['metadata']['payment_reference'] ?? null;
-        if (!$reference) return;
+        if (!$reference || ($paymentIntent['status'] ?? null) !== 'succeeded') return;
 
-        $payment = Payment::where('payment_reference', $reference)->first();
-        if (!$payment || $payment->status === 'completed') return;
+        DB::transaction(function () use ($reference, $paymentIntent) {
+            $payment = Payment::where('payment_reference', $reference)->lockForUpdate()->first();
+            if (!$payment || $payment->gateway !== 'stripe' || $payment->status !== 'pending') return;
 
-        DB::transaction(function () use ($payment, $paymentIntent) {
+            $expected = $this->toMinorUnits((float) $payment->amount, $payment->currency);
+            $received = (int) ($paymentIntent['amount_received'] ?? -1);
+            $currency = strtoupper((string) ($paymentIntent['currency'] ?? ''));
+
+            if ($received !== $expected || $currency !== strtoupper($payment->currency)) {
+                Log::warning('Stripe payment amount/currency mismatch', ['payment_reference' => $reference]);
+                return;
+            }
+
             $payment->update([
                 'status' => 'completed',
-                'gateway_transaction_id' => $paymentIntent['id'],
+                'gateway_transaction_id' => $paymentIntent['id'] ?? null,
                 'paid_at' => now(),
-                'gateway_response' => $paymentIntent,
+                'gateway_response' => [
+                    'id' => $paymentIntent['id'] ?? null,
+                    'status' => 'succeeded',
+                    'amount_received' => $received,
+                    'currency' => $currency,
+                ],
             ]);
 
             $this->fulfillPurchase($payment);
@@ -321,25 +328,19 @@ class PaymentController extends Controller
         $signature = $request->header('x-paystack-signature');
         $secret = config('services.paystack.secret');
 
-        // In production, verify signature
-        // $hash = hash_hmac('sha512', $payload, $secret);
-        // if (!hash_equals($hash, $signature)) {
-        //     return response()->json(['success' => false], 400);
-        // }
+        if (!$secret || !$signature || !hash_equals(hash_hmac('sha512', $payload, $secret), $signature)) {
+            return response()->json(['success' => false, 'message' => 'Invalid webhook signature'], 401);
+        }
 
         $event = json_decode($payload, true);
-
-        if (!$event || !isset($event['event'])) {
+        if (!is_array($event) || empty($event['event']) || empty($event['data']['reference'])) {
             return response()->json(['success' => false], 400);
         }
 
-        switch ($event['event']) {
-            case 'charge.success':
-                $this->handlePaystackChargeSuccess($event['data']);
-                break;
-            case 'charge.failed':
-                $this->handlePaystackChargeFailed($event['data']);
-                break;
+        if ($event['event'] === 'charge.success') {
+            $this->handlePaystackChargeSuccess($event['data']);
+        } elseif ($event['event'] === 'charge.failed') {
+            $this->handlePaystackChargeFailed($event['data']);
         }
 
         return response()->json(['success' => true]);
@@ -351,17 +352,46 @@ class PaymentController extends Controller
         if (!$reference) return;
 
         $payment = Payment::where('payment_reference', $reference)->first();
-        if (!$payment || $payment->status === 'completed') return;
+        if (!$payment || !in_array($payment->gateway, ['paystack', 'mobile_money'], true) || $payment->status !== 'pending') return;
 
-        DB::transaction(function () use ($payment, $data) {
-            $payment->update([
+        $secret = config('services.paystack.secret');
+        if (!$secret) return;
+
+        try {
+            $verified = Http::withToken($secret)->acceptJson()->timeout(15)
+                ->get('https://api.paystack.co/transaction/verify/' . rawurlencode($reference))
+                ->throw()->json('data');
+        } catch (\Throwable $exception) {
+            Log::warning('Paystack verification request failed', ['payment_reference' => $reference]);
+            return;
+        }
+
+        $expected = (int) round(((float) $payment->amount) * 100);
+        if (($verified['status'] ?? null) !== 'success'
+            || (int) ($verified['amount'] ?? -1) !== $expected
+            || strtoupper((string) ($verified['currency'] ?? '')) !== strtoupper($payment->currency)
+            || (string) ($verified['reference'] ?? '') !== $reference) {
+            Log::warning('Paystack amount/currency/reference mismatch', ['payment_reference' => $reference]);
+            return;
+        }
+
+        DB::transaction(function () use ($payment, $verified) {
+            $locked = Payment::whereKey($payment->id)->lockForUpdate()->first();
+            if (!$locked || $locked->status !== 'pending') return;
+
+            $locked->update([
                 'status' => 'completed',
-                'gateway_transaction_id' => $data['id'] ?? null,
+                'gateway_transaction_id' => (string) ($verified['id'] ?? ''),
                 'paid_at' => now(),
-                'gateway_response' => $data,
+                'gateway_response' => [
+                    'id' => $verified['id'] ?? null,
+                    'status' => 'success',
+                    'amount' => $verified['amount'] ?? null,
+                    'currency' => $verified['currency'] ?? null,
+                ],
             ]);
 
-            $this->fulfillPurchase($payment);
+            $this->fulfillPurchase($locked);
         });
     }
 
@@ -370,14 +400,13 @@ class PaymentController extends Controller
         $reference = $data['reference'] ?? null;
         if (!$reference) return;
 
-        $payment = Payment::where('payment_reference', $reference)->first();
-        if (!$payment) return;
-
-        $payment->update([
-            'status' => 'failed',
-            'failure_reason' => $data['gateway_response'] ?? 'Payment failed',
-            'gateway_response' => $data,
-        ]);
+        Payment::where('payment_reference', $reference)
+            ->whereIn('gateway', ['paystack', 'mobile_money'])
+            ->where('status', 'pending')
+            ->update([
+                'status' => 'failed',
+                'failure_reason' => 'Payment failed at Paystack',
+            ]);
     }
 
     private function fulfillPurchase(Payment $payment): void
