@@ -1022,4 +1022,61 @@ class SecurityRemediationTest extends TestCase
         $this->assertCount(1, $admin->fresh()->admin_mfa_recovery_codes);
     }
 
+
+    public function test_admin_totp_login_succeeds_once_and_rejects_replay(): void
+    {
+        $adminRole = Role::where('name', 'admin')->firstOrFail();
+        $secret = 'JBSWY3DPEHPK3PXP';
+        $admin = User::factory()->create([
+            'role_id' => $adminRole->id,
+            'admin_mfa_enabled' => true,
+            'admin_mfa_secret' => $secret,
+        ]);
+        $otp = $this->generateTotpCode($secret);
+
+        $this->postJson('/api/auth/login', [
+            'email' => $admin->email,
+            'password' => 'password',
+            'otp' => $otp,
+        ])->assertOk()
+            ->assertJsonPath('success', true);
+
+        $this->assertNotNull($admin->fresh()->admin_mfa_last_used_counter);
+
+        $this->postJson('/api/auth/login', [
+            'email' => $admin->email,
+            'password' => 'password',
+            'otp' => $otp,
+        ])->assertForbidden()
+            ->assertJsonPath('requires_mfa', true);
+    }
+
+    private function generateTotpCode(string $base32Secret): string
+    {
+        $alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+        $bits = '';
+        foreach (str_split($base32Secret) as $character) {
+            $value = strpos($alphabet, $character);
+            $bits .= str_pad(decbin($value === false ? 0 : $value), 5, '0', STR_PAD_LEFT);
+        }
+
+        $key = '';
+        foreach (str_split($bits, 8) as $byte) {
+            if (strlen($byte) === 8) {
+                $key .= chr(bindec($byte));
+            }
+        }
+
+        $counter = (int) floor(time() / 30);
+        $counterBytes = pack('N2', ($counter >> 32) & 0xffffffff, $counter & 0xffffffff);
+        $hash = hash_hmac('sha1', $counterBytes, $key, true);
+        $offset = ord($hash[19]) & 0x0f;
+        $binaryCode = ((ord($hash[$offset]) & 0x7f) << 24)
+            | ((ord($hash[$offset + 1]) & 0xff) << 16)
+            | ((ord($hash[$offset + 2]) & 0xff) << 8)
+            | (ord($hash[$offset + 3]) & 0xff);
+
+        return str_pad((string) ($binaryCode % 1000000), 6, '0', STR_PAD_LEFT);
+    }
+
 }
