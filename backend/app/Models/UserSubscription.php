@@ -60,7 +60,7 @@ class UserSubscription extends Model
             return false;
         }
 
-        if ($this->current_period_end && !$this->current_period_end->isFuture()) {
+        if (!$this->current_period_end || !$this->current_period_end->isFuture()) {
             return false;
         }
 
