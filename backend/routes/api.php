@@ -178,7 +178,7 @@ Route::middleware(['auth:sanctum', 'verified', 'role:instructor,admin', 'admin.m
     Route::put('/lessons/{lesson}', [LessonController::class, 'update']);
     Route::delete('/lessons/{lesson}', [LessonController::class, 'destroy']);
     Route::post('/lessons/reorder', [LessonController::class, 'reorderLessons']);
-    Route::post('/lessons/{lesson}/upload-video', [LessonController::class, 'uploadVideo']);
+    Route::post('/lessons/{lesson}/upload-video', [LessonController::class, 'uploadVideo'])->middleware('throttle:5,1');
 
     // Assessments
     Route::post('/courses/{course}/assessments', [AssessmentController::class, 'store']);
