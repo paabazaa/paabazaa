@@ -70,6 +70,7 @@ class CourseController extends Controller
 
         $perPage = min($request->get('per_page', 12), 50);
         $courses = $query->paginate($perPage);
+        $courses->getCollection()->each(fn ($course) => $this->hidePublicInstructorEmail($course));
 
         return response()->json([
             'success' => true,
@@ -86,6 +87,7 @@ class CourseController extends Controller
             ->withAvg('reviews', 'rating')
             ->take(8)
             ->get();
+        $courses->each(fn ($course) => $this->hidePublicInstructorEmail($course));
 
         return response()->json([
             'success' => true,
@@ -109,6 +111,7 @@ class CourseController extends Controller
             ->withAvg('reviews', 'rating')
             ->limit($limit)
             ->get();
+        $courses->each(fn ($course) => $this->hidePublicInstructorEmail($course));
 
         return response()->json([
             'success' => true,
@@ -133,6 +136,7 @@ class CourseController extends Controller
             'learningPaths',
         ]);
 
+        $this->hidePublicInstructorEmail($course);
         $course->loadCount(['enrollments', 'reviews']);
         $course->loadAvg('reviews', 'rating');
 
@@ -186,6 +190,9 @@ class CourseController extends Controller
 
         $perPage = min($request->get('per_page', 10), 50);
         $reviews = $query->paginate($perPage);
+        $reviews->getCollection()->each(function ($review) {
+            $review->user?->makeHidden(['email', 'remember_token', 'admin_mfa_secret']);
+        });
 
         return response()->json([
             'success' => true,
@@ -777,4 +784,11 @@ class CourseController extends Controller
             'data' => $course,
         ]);
     }
+    private function hidePublicInstructorEmail(Course $course): void
+    {
+        if ($course->relationLoaded('instructor') && $course->instructor) {
+            $course->instructor->makeHidden(['email', 'remember_token', 'admin_mfa_secret']);
+        }
+    }
+
 }
