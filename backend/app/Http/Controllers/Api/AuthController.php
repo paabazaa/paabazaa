@@ -123,6 +123,11 @@ class AuthController extends Controller
             ], 403);
         }
 
+        // Regenerate any stateful session ID after successful credential + MFA verification.
+        if ($request->hasSession()) {
+            $request->session()->regenerate();
+        }
+
         // Revoke old tokens if not remember me
         if (!$request->boolean('remember')) {
             $user->tokens()->delete();
