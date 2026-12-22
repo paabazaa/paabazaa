@@ -98,7 +98,7 @@ class SecurityRemediationTest extends TestCase
     public function test_administrator_routes_block_accounts_without_confirmed_mfa(): void
     {
         $token = new class {
-            public function can(string $ability): bool { return $ability === 'mfa:setup'; }
+            public array $abilities = ['mfa:setup'];
         };
         $user = new class($token) {
             public bool $admin_mfa_enabled = false;
