@@ -148,7 +148,7 @@ class LearningPathController extends Controller
                     ['user_id' => $user->id, 'course_id' => $course->id],
                     [
                         'status' => 'active',
-                        'enrollment_type' => 'bundle',
+                        'enrollment_type' => 'free',
                         'price_paid' => 0,
                         'currency' => $course->currency ?? 'USD',
                         'enrolled_at' => now(),
