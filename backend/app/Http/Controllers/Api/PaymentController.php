@@ -26,8 +26,8 @@ class PaymentController extends Controller
         $user = Auth::user();
 
         $validator = Validator::make($request->all(), [
-            'course_id' => 'required_if:learning_path_id,null|exists:courses,id',
-            'learning_path_id' => 'required_if:course_id,null|exists:learning_paths,id',
+            'course_id' => 'nullable|exists:courses,id|required_without:learning_path_id',
+            'learning_path_id' => 'nullable|exists:learning_paths,id|required_without:course_id',
             'coupon_code' => 'nullable|string|exists:coupons,code',
             'payment_method' => 'required|in:stripe,paystack,mobile_money',
         ]);
@@ -116,15 +116,21 @@ class PaymentController extends Controller
         $coupon = null;
         $discount = 0;
         if ($request->coupon_code) {
-            $coupon = Coupon::where('code', $request->coupon_code)->first();
-            if ($coupon && $coupon->isValid() && $coupon->canUserUse($user->id)) {
-                $appliesTo = $course ? 'course' : 'learning_path';
-                $appliesId = $course?->id ?? $learningPath?->id;
-                if ($coupon->canApplyTo($appliesTo, $appliesId)) {
-                    $discount = $coupon->calculateDiscount($amount);
-                    $amount = max(0, $amount - $discount);
-                }
+            $coupon = Coupon::where('code', strtoupper(trim($request->coupon_code)))->first();
+            $appliesTo = $course ? 'course' : 'learning_path';
+            $appliesId = $course?->id ?? $learningPath?->id;
+
+            if (!$coupon || !$coupon->isValid() || !$coupon->canUserUse($user->id)
+                || !$coupon->canApplyTo($appliesTo, $appliesId)
+                || $amount < (float) $coupon->minimum_amount) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Coupon is invalid, expired, exhausted, or not applicable to this purchase.',
+                ], 422);
             }
+
+            $discount = $coupon->calculateDiscount($amount);
+            $amount = max(0, $amount - $discount);
         }
 
         // Create payment record
@@ -474,9 +480,9 @@ class PaymentController extends Controller
     public function validateCoupon(Request $request): JsonResponse
     {
         $validator = Validator::make($request->all(), [
-            'code' => 'required|string',
-            'course_id' => 'nullable|exists:courses,id',
-            'learning_path_id' => 'nullable|exists:learning_paths,id',
+            'code' => 'required|string|max:50',
+            'course_id' => 'nullable|exists:courses,id|required_without:learning_path_id',
+            'learning_path_id' => 'nullable|exists:learning_paths,id|required_without:course_id',
         ]);
 
         if ($validator->fails()) {
@@ -487,7 +493,7 @@ class PaymentController extends Controller
             ], 422);
         }
 
-        $coupon = Coupon::where('code', $request->code)->first();
+        $coupon = Coupon::where('code', strtoupper(trim($request->code)))->first();
 
         if (!$coupon || !$coupon->isValid()) {
             return response()->json([
@@ -521,6 +527,13 @@ class PaymentController extends Controller
         } elseif ($request->learning_path_id) {
             $path = \App\Models\LearningPath::find($request->learning_path_id);
             $amount = $path?->courses()->sum('price') ?? 0;
+        }
+
+        if ($amount < (float) $coupon->minimum_amount) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Purchase does not meet the coupon minimum amount',
+            ], 422);
         }
 
         $discount = $coupon->calculateDiscount($amount);
