@@ -56,6 +56,7 @@ class UserSubscription extends Model
 
     public function hasAccess(): bool
     {
-        return in_array($this->status, ['active', 'trialing']);
+        return in_array($this->status, ['active', 'trialing'], true)
+            && (!$this->current_period_end || $this->current_period_end->isFuture());
     }
 }
