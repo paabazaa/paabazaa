@@ -10,7 +10,7 @@
 
 The existing Next.js 16 / Laravel 12 application was retained. Targeted changes address registration verification bypass, lesson HTML injection, draft-course and assessment access, payment initialization and webhook trust, coupon eligibility/race conditions, AI input boundaries, public instructor email exposure, API throttling, token lifetime and CORS configuration.
 
-At commit `93bf7f765afc17899b0f9836ebfc4fc61b4b7cac`, the backend CI matrix passed on PHP 8.2, 8.3 and 8.4: **31 tests passed, 387 assertions per matrix job**. The suite now covers provider checkout/webhook test flows, unsigned verification links, coupon scope, unpublished lesson/assessment access, expired subscription access, answer-key disclosure and instructor ownership of assessment results. GitHub's repository-history secret scan also passed; the frontend source security scan passed across 41 files. The latest branch commit additionally revokes API tokens before administrator account deletion; CI for that latest commit is still pending.
+At commit `93bf7f765afc17899b0f9836ebfc4fc61b4b7cac`, the backend CI matrix passed on PHP 8.2, 8.3 and 8.4: **31 tests passed, 387 assertions per matrix job**. The suite now covers provider checkout/webhook test flows, unsigned verification links, coupon scope, unpublished lesson/assessment access, expired subscription access, answer-key disclosure and instructor ownership of assessment results. GitHub's repository-history secret scan also passed; the frontend source security scan passed across 41 files. The branch also revokes API tokens before administrator account deletion and defaults session cookies to Secure in production. CI for the newest commits is running.
 
 **Production decision: NO-GO.** Real provider sandbox deliveries, administrator MFA end-to-end and database concurrency tests remain outstanding. Frontend type-check/lint passed; the production build was rerun after fixing a prerender issue and was still in progress at the last check.
 
@@ -106,9 +106,9 @@ The prior audit reported allowlisted model fields. No broad mass-assignment rela
 #### 9. Login, password reset and email verification — PARTIAL, High
 **Root cause:** Registration issued a token before verification; verification relied on the authenticated request instead of a signed verification URL; password recovery exposed account existence.
 
-**Fix:** Registration sends verification and no longer returns a token. Verification validates signed URL, user ID and email hash. Email changes clear verification and send a new verification message. Login/register/reset/resend routes are throttled. Password reset responses do not disclose whether an account exists. Sanctum token expiry defaults to 60 minutes.
+**Fix:** Registration sends verification and no longer returns a token. Verification validates signed URL, user ID and email hash. Email changes clear verification and send a new verification message. Login/register/reset/resend routes are throttled. Password reset responses do not disclose whether an account exists. Sanctum token expiry defaults to 60 minutes. Session cookies are HTTP-only and SameSite=Lax by default; `SESSION_SECURE_COOKIE` now defaults to true when `APP_ENV=production` (local development can explicitly set it false).
 
-**Files:** `backend/app/Http/Controllers/Api/AuthController.php`, `backend/routes/api.php`, `backend/config/sanctum.php`, `backend/config/auth.php`, `backend/.env.example`.
+**Files:** `backend/app/Http/Controllers/Api/AuthController.php`, `backend/routes/api.php`, `backend/config/sanctum.php`, `backend/config/auth.php`, `backend/config/session.php`, `backend/.env.example`.
 
 **Tests:** Unsigned verification links are rejected. Complete registration/login/reset/email-delivery/token-revocation tests are pending.
 
