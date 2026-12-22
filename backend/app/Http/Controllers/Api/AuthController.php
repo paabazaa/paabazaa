@@ -21,6 +21,8 @@ class AuthController extends Controller
             'name' => 'required|string|max:255',
             'email' => 'required|string|email|max:255|unique:users',
             'password' => ['required', 'confirmed', Password::defaults()],
+            'timezone' => 'sometimes|nullable|timezone',
+            'language' => 'sometimes|nullable|string|max:10',
         ]);
 
         if ($validator->fails()) {
@@ -177,16 +179,19 @@ class AuthController extends Controller
             'timezone' => 'sometimes|string|max:50',
             'language' => 'sometimes|string|max:10',
             'headline' => 'sometimes|string|max:255',
-            'bio' => 'sometimes|string',
+            'bio' => 'sometimes|string|max:5000',
             'website' => 'sometimes|url|max:255',
             'linkedin' => 'sometimes|string|max:255',
             'twitter' => 'sometimes|string|max:255',
             'github' => 'sometimes|string|max:255',
             'location' => 'sometimes|string|max:255',
             'date_of_birth' => 'sometimes|date|before:today',
-            'skills' => 'sometimes|array',
-            'interests' => 'sometimes|array',
-            'learning_goals' => 'sometimes|array',
+            'skills' => 'sometimes|array|max:100',
+            'skills.*' => 'string|max:100',
+            'interests' => 'sometimes|array|max:100',
+            'interests.*' => 'string|max:100',
+            'learning_goals' => 'sometimes|array|max:50',
+            'learning_goals.*' => 'string|max:255',
         ]);
 
         if ($validator->fails()) {
@@ -205,6 +210,7 @@ class AuthController extends Controller
         }
         $user->save();
         if ($emailChanged) {
+            $user->tokens()->delete();
             $user->sendEmailVerificationNotification();
         }
 
