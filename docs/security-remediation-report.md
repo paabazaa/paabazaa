@@ -36,11 +36,11 @@ At commit `93bf7f765afc17899b0f9836ebfc4fc61b4b7cac`, the backend CI matrix pass
 ### Detailed findings
 
 #### 1. Administrator access — PARTIAL
-**Root cause:** The existing `CheckRole` middleware existed, but the Laravel 12 bootstrap did not register its `role` middleware alias. The alias is now registered. Administrator routes continue to use role checks. TOTP MFA setup, confirmation and login verification were added.
+**Root cause:** The existing `CheckRole` middleware existed, but the Laravel 12 bootstrap did not register its `role` middleware alias. The alias is now registered. Administrator routes continue to use role checks. TOTP MFA setup, confirmation and login verification were added. Eight hashed one-time recovery codes are generated at confirmation, shown once and consumed atomically during login.
 
-**Files:** `backend/bootstrap/app.php`, `backend/app/Http/Middleware/CheckRole.php` (reviewed, unchanged), `backend/routes/api.php`, `backend/app/Http/Controllers/Api/AuthController.php`, `backend/app/Models/User.php`, new MFA migration.
+**Files:** `backend/bootstrap/app.php`, `backend/app/Http/Middleware/CheckRole.php` (reviewed, unchanged), `backend/routes/api.php`, `backend/app/Http/Controllers/Api/AuthController.php`, `backend/app/Models/User.php`, MFA migrations `2026_12_22_000001_add_admin_mfa_to_users_table.php` and `2026_12_22_000004_add_admin_mfa_recovery_codes_to_users.php`.
 
-**Remaining:** Admin API routes require the MFA-enabled account flag and a token with the dedicated `admin:access` ability; legacy wildcard tokens are rejected. Login issues a restricted `mfa:setup` token until enrollment is confirmed. Full end-to-end tests for valid/invalid TOTP login, recovery, lockout and MFA rotation are still required. No recovery-code workflow is implemented, so administrators need an operational recovery procedure.
+**Remaining:** Admin API routes require the MFA-enabled account flag and a token with the dedicated `admin:access` ability; legacy wildcard tokens are rejected. Login issues a restricted `mfa:setup` token until enrollment is confirmed. The recovery-code single-use login path is covered by an automated regression test. Full end-to-end tests for valid/invalid TOTP login, lockout and MFA rotation are still required; the recovery codes must be stored by administrators securely when first displayed.
 
 #### 2. IDOR and draft-course access — PARTIAL
 **Root cause:** The unpublished-course ownership condition used an invalid negation/comparison expression. Lesson endpoints also needed explicit unpublished-course checks.
@@ -141,9 +141,11 @@ The original audit found parameterized Eloquent/query-builder usage. No raw SQL 
 
 ## Database changes
 
-Two additive migrations were introduced:
-1. `2026_12_22_000001_add_admin_mfa_to_users_table.php` — adds nullable administrator TOTP secret and MFA-enabled flag.
+Four additive migrations were introduced:
+1. `2026_12_22_000001_add_admin_mfa_to_users_table.php` — adds nullable administrator TOTP secret, MFA-enabled flag and replay counter.
 2. `2026_12_22_000002_allow_configured_coupon_reuse.php` — replaces the coupon/user unique index with a non-unique index so configured per-user redemption limits can be represented.
+3. `2026_12_22_000003_add_user_subscription_id_to_enrollments.php` — existing additive enrollment/subscription relationship migration retained unchanged.
+4. `2026_12_22_000004_add_admin_mfa_recovery_codes_to_users.php` — adds nullable JSON storage for hashed, one-time MFA recovery codes.
 
 No existing migrations were rewritten. Run migrations in staging and verify rollback behavior before production.
 
@@ -154,12 +156,12 @@ No existing migrations were rewritten. Run migrations in staging and verify roll
 - PHP 8.2: PASS
 - PHP 8.3: PASS
 - PHP 8.4: PASS
-- Test suite: **31 passed, 387 assertions per matrix job.**
+- Test suite: **32 passed, 391 assertions per matrix job** at commit `c325b034be7550d6b77afb7d923be6ea2a89f5ca`.
 
 Additional CI evidence:
 - Repository-history secret scan: PASS at commit `93bf7f7`.
 - Frontend source security scan: PASS (41 files).
-- Frontend lint and TypeScript check: PASS at commit `8d20ac8`.
+- Frontend security scan (41 source files), lint and TypeScript check: PASS at commit `70f84850f533d158dff031b02810fbb21e25f91a`.
 - Production build: earlier failed because `Footer.tsx` read `new Date()` during prerender; replaced with a stable year to remove the prerender-time clock read. The rerun was still in progress at last inspection.
 - Latest branch commit `0587a2a` adds token revocation before admin deletion; its CI run is queued/pending.
 
