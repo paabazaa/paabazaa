@@ -843,4 +843,106 @@ class SecurityRemediationTest extends TestCase
         ])->assertForbidden();
     }
 
+
+    public function test_stripe_amount_mismatch_never_fulfills_a_payment(): void
+    {
+        $role = Role::where('name', 'student')->firstOrFail();
+        $user = User::factory()->create(['role_id' => $role->id]);
+        $plan = Subscription::create([
+            'name' => 'Mismatch Test',
+            'slug' => 'mismatch-test-' . uniqid(),
+            'interval' => 'month',
+            'price' => 20,
+            'currency' => 'USD',
+            'is_active' => true,
+        ]);
+        $reference = 'SUB_MISMATCH_' . uniqid();
+        Payment::create([
+            'payment_reference' => $reference,
+            'user_id' => $user->id,
+            'subscription_id' => $plan->id,
+            'type' => 'subscription',
+            'amount' => 20,
+            'currency' => 'USD',
+            'gateway' => 'stripe',
+            'gateway_transaction_id' => 'pi_amount_mismatch',
+            'status' => 'pending',
+        ]);
+
+        config(['services.stripe.webhook_secret' => 'stripe-mismatch-secret']);
+        $timestamp = time();
+        $payload = json_encode([
+            'type' => 'payment_intent.succeeded',
+            'data' => ['object' => [
+                'id' => 'pi_amount_mismatch',
+                'status' => 'succeeded',
+                'amount_received' => 1999,
+                'currency' => 'usd',
+                'metadata' => ['payment_reference' => $reference],
+            ]],
+        ]);
+        $signature = hash_hmac('sha256', $timestamp . '.' . $payload, 'stripe-mismatch-secret');
+
+        $this->call('POST', '/api/payments/webhook/stripe', [], [], [], [
+            'CONTENT_TYPE' => 'application/json',
+            'HTTP_STRIPE_SIGNATURE' => 't=' . $timestamp . ',v1=' . $signature,
+        ], $payload)->assertOk();
+
+        $this->assertDatabaseHas('payments', ['payment_reference' => $reference, 'status' => 'pending']);
+        $this->assertDatabaseMissing('user_subscriptions', ['user_id' => $user->id, 'subscription_id' => $plan->id]);
+    }
+
+    public function test_paystack_amount_mismatch_never_fulfills_a_payment(): void
+    {
+        config(['services.paystack.secret' => 'paystack-mismatch-secret']);
+        Http::fake([
+            'https://api.paystack.co/transaction/verify/*' => Http::response([
+                'status' => true,
+                'data' => [
+                    'status' => 'success',
+                    'reference' => 'PAY_MISMATCH_TEST',
+                    'amount' => 1999,
+                    'currency' => 'USD',
+                    'id' => 123456,
+                ],
+            ], 200),
+        ]);
+
+        $role = Role::where('name', 'student')->firstOrFail();
+        $user = User::factory()->create(['role_id' => $role->id]);
+        $plan = Subscription::create([
+            'name' => 'Paystack Mismatch Test',
+            'slug' => 'paystack-mismatch-' . uniqid(),
+            'interval' => 'month',
+            'price' => 20,
+            'currency' => 'USD',
+            'is_active' => true,
+        ]);
+        Payment::create([
+            'payment_reference' => 'PAY_MISMATCH_TEST',
+            'user_id' => $user->id,
+            'subscription_id' => $plan->id,
+            'type' => 'subscription',
+            'amount' => 20,
+            'currency' => 'USD',
+            'gateway' => 'paystack',
+            'gateway_transaction_id' => 'PAY_MISMATCH_TEST',
+            'status' => 'pending',
+        ]);
+
+        $payload = json_encode([
+            'event' => 'charge.success',
+            'data' => ['reference' => 'PAY_MISMATCH_TEST', 'status' => 'success'],
+        ]);
+        $signature = hash_hmac('sha512', $payload, 'paystack-mismatch-secret');
+
+        $this->call('POST', '/api/payments/webhook/paystack', [], [], [], [
+            'CONTENT_TYPE' => 'application/json',
+            'HTTP_X_PAYSTACK_SIGNATURE' => $signature,
+        ], $payload)->assertOk();
+
+        $this->assertDatabaseHas('payments', ['payment_reference' => 'PAY_MISMATCH_TEST', 'status' => 'pending']);
+        $this->assertDatabaseMissing('user_subscriptions', ['user_id' => $user->id, 'subscription_id' => $plan->id]);
+    }
+
 }
