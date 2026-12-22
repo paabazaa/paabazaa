@@ -3,6 +3,10 @@
 namespace Tests\Feature;
 
 use Tests\TestCase;
+use App\Models\User;
+use App\Http\Middleware\RequireAdminMfa;
+use Illuminate\Http\Request;
+use Symfony\Component\HttpFoundation\Response;
 
 class SecurityRemediationTest extends TestCase
 {
@@ -62,4 +66,52 @@ class SecurityRemediationTest extends TestCase
         $this->assertFalse($coupon->canApplyTo('learning_path', 12));
         $this->assertFalse($coupon->canApplyTo('course', 13));
     }
+    public function test_administrator_mfa_secret_is_encrypted_at_rest(): void
+    {
+        $secret = 'JBSWY3DPEHPK3PXP';
+        $user = new User();
+        $user->admin_mfa_secret = $secret;
+
+        $this->assertNotSame($secret, $user->getAttributes()['admin_mfa_secret']);
+        $this->assertSame($secret, $user->admin_mfa_secret);
+    }
+
+    public function test_administrator_routes_block_accounts_without_confirmed_mfa(): void
+    {
+        $token = new class {
+            public function can(string $ability): bool { return false; }
+        };
+        $user = new class($token) {
+            public bool $admin_mfa_enabled = false;
+            public function __construct(private object $token) {}
+            public function isAdmin(): bool { return true; }
+            public function currentAccessToken(): object { return $this->token; }
+        };
+
+        $request = Request::create('/api/admin/users', 'GET');
+        $request->setUserResolver(fn () => $user);
+        $response = (new RequireAdminMfa())->handle($request, fn () => new Response('allowed'));
+
+        $this->assertSame(403, $response->getStatusCode());
+    }
+
+    public function test_administrator_routes_require_admin_access_token_ability(): void
+    {
+        $token = new class {
+            public function can(string $ability): bool { return $ability === 'admin:access'; }
+        };
+        $user = new class($token) {
+            public bool $admin_mfa_enabled = true;
+            public function __construct(private object $token) {}
+            public function isAdmin(): bool { return true; }
+            public function currentAccessToken(): object { return $this->token; }
+        };
+
+        $request = Request::create('/api/admin/users', 'GET');
+        $request->setUserResolver(fn () => $user);
+        $response = (new RequireAdminMfa())->handle($request, fn () => new Response('allowed'));
+
+        $this->assertSame(200, $response->getStatusCode());
+    }
+
 }
