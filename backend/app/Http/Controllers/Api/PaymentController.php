@@ -111,9 +111,22 @@ class PaymentController extends Controller
                 ], 422);
             }
 
-            // Calculate learning path price (sum of course prices or fixed price)
-            $amount = $learningPath->courses()->sum('price');
-            $currency = 'USD';
+            // Calculate the price from published course records only and require one currency per bundle.
+            $pathCourses = $learningPath->courses()
+                ->where('courses.status', 'published')
+                ->get(['courses.id', 'courses.price', 'courses.currency']);
+
+            if ($pathCourses->isEmpty()) {
+                return response()->json(['success' => false, 'message' => 'Learning path has no published courses'], 422);
+            }
+
+            $currencies = $pathCourses->pluck('currency')->filter()->unique()->values();
+            if ($currencies->count() > 1) {
+                return response()->json(['success' => false, 'message' => 'All courses in a paid learning path must use the same currency'], 422);
+            }
+
+            $amount = (float) $pathCourses->sum('price');
+            $currency = $currencies->first() ?? 'USD';
             $type = 'bundle';
         } elseif ($request->subscription_id) {
             $subscription = Subscription::where('is_active', true)->find($request->subscription_id);
