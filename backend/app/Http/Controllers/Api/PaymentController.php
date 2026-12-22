@@ -453,6 +453,11 @@ class PaymentController extends Controller
                     ->where('learning_path_id', $locked->learning_path_id)
                     ->where('status', 'active')
                     ->update(['status' => 'dropped']);
+
+                Enrollment::whereIn('id', $metadata['bundle_enrollment_ids'] ?? [])
+                    ->where('user_id', $locked->user_id)
+                    ->whereIn('status', ['active', 'completed'])
+                    ->update(['status' => 'refunded']);
             }
 
             if ($fullRefund && $locked->subscription_id) {
@@ -642,23 +647,33 @@ class PaymentController extends Controller
                 'started_at' => now(),
             ]);
 
-            $payment->update(['metadata' => array_merge($payment->metadata ?? [], ['enrollment_id' => $enrollment->id])]);
-
-            // Enroll in all courses in the path
-            $courseIds = $payment->learningPath->courses()->pluck('id');
+            // Enroll in all courses in the path and remember only newly-created records for refunds.
+            $courseIds = $payment->learningPath->courses()->where('courses.status', 'published')->pluck('id');
+            $bundleEnrollmentIds = [];
             foreach ($courseIds as $courseId) {
-                Enrollment::firstOrCreate([
+                $courseEnrollment = Enrollment::firstOrCreate([
                     'user_id' => $payment->user_id,
                     'course_id' => $courseId,
                 ], [
                     'status' => 'active',
-                    'enrollment_type' => 'bundle',
+                    'enrollment_type' => 'purchased',
                     'price_paid' => 0,
                     'currency' => $payment->currency,
                     'enrolled_at' => now(),
                     'started_at' => now(),
                 ]);
+
+                if ($courseEnrollment->wasRecentlyCreated) {
+                    $bundleEnrollmentIds[] = $courseEnrollment->id;
+                }
             }
+
+            $payment->update([
+                'metadata' => array_merge($payment->metadata ?? [], [
+                    'enrollment_id' => $enrollment->id,
+                    'bundle_enrollment_ids' => $bundleEnrollmentIds,
+                ]),
+            ]);
         } elseif ($payment->subscription_id) {
             $plan = Subscription::whereKey($payment->subscription_id)->first();
             if ($plan) {
