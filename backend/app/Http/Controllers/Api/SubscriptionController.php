@@ -12,6 +12,8 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
 class SubscriptionController extends Controller
@@ -39,44 +41,76 @@ class SubscriptionController extends Controller
     public function subscribe(Request $request, Subscription $subscription): JsonResponse
     {
         $user = Auth::user();
+        $validator = Validator::make($request->all(), [
+            'payment_method' => 'sometimes|in:stripe,paystack,mobile_money',
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Validation failed',
+                'errors' => $validator->errors(),
+            ], 422);
+        }
 
         if (!$subscription->is_active) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Subscription plan is not available',
-            ], 422);
+            return response()->json(['success' => false, 'message' => 'Subscription plan is not available'], 422);
         }
 
-        // Check if user already has active subscription
         $existingSub = $user->activeSubscription;
         if ($existingSub && $existingSub->hasAccess()) {
-            if ($existingSub->subscription_id === $subscription->id) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Already subscribed to this plan',
-                ], 422);
-            }
-
-            return response()->json([
-                'success' => false,
-                'message' => 'You already have an active subscription. Cancel it first before subscribing to a new plan.',
-            ], 422);
+            return response()->json(['success' => false, 'message' => 'You already have an active subscription. Cancel it first before subscribing to a new plan.'], 422);
         }
 
-        // Create payment for subscription
+        if ((float) $subscription->price <= 0) {
+            $now = now();
+            $periodEnd = $subscription->interval === 'year' ? $now->copy()->addYear() : $now->copy()->addMonth();
+            $userSubscription = UserSubscription::create([
+                'user_id' => $user->id,
+                'subscription_id' => $subscription->id,
+                'status' => $subscription->trial_days > 0 ? 'trialing' : 'active',
+                'current_period_start' => $now,
+                'current_period_end' => $periodEnd,
+                'trial_ends_at' => $subscription->trial_days > 0 ? $now->copy()->addDays($subscription->trial_days) : null,
+            ]);
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Free subscription activated',
+                'data' => $userSubscription->load('subscription'),
+            ], 201);
+        }
+
+        $gateway = $request->input('payment_method', 'stripe');
         $payment = Payment::create([
-            'payment_reference' => 'SUB_' . Str::random(16),
+            'payment_reference' => 'SUB_' . Str::random(24),
             'user_id' => $user->id,
             'subscription_id' => $subscription->id,
             'type' => 'subscription',
             'amount' => $subscription->price,
-            'currency' => $subscription->currency,
-            'gateway' => $request->payment_method ?? 'stripe',
+            'currency' => strtoupper($subscription->currency),
+            'gateway' => $gateway,
             'status' => 'pending',
+            'metadata' => ['subscription_interval' => $subscription->interval],
         ]);
 
-        // Prepare gateway payment
-        $clientData = $this->prepareGatewayPayment($payment, $request->payment_method ?? 'stripe', $user, $subscription);
+        try {
+            $clientData = $this->prepareGatewayPayment($payment, $gateway, $user, $subscription);
+            if ($gateway === 'stripe' && !empty($clientData['payment_intent_id'])) {
+                $payment->update(['gateway_transaction_id' => $clientData['payment_intent_id']]);
+            }
+        } catch (\\Throwable $exception) {
+            $payment->update(['status' => 'failed', 'failure_reason' => 'Gateway initialization failed']);
+            Log::error('Subscription payment initialization failed', [
+                'payment_reference' => $payment->payment_reference,
+                'gateway' => $gateway,
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Payment provider is temporarily unavailable. Please try again later.',
+            ], 502);
+        }
 
         return response()->json([
             'success' => true,
@@ -84,32 +118,76 @@ class SubscriptionController extends Controller
             'data' => [
                 'payment' => $payment,
                 'subscription' => $subscription,
-                'client_token' => $clientData['client_token'] ?? null,
                 'payment_intent' => $clientData['payment_intent'] ?? null,
+                'publishable_key' => $clientData['publishable_key'] ?? null,
                 'redirect_url' => $clientData['redirect_url'] ?? null,
+                'paystack_key' => $clientData['paystack_key'] ?? null,
             ],
         ]);
     }
 
     private function prepareGatewayPayment(Payment $payment, string $gateway, User $user, Subscription $subscription): array
     {
-        switch ($gateway) {
-            case 'stripe':
-                // Create Stripe subscription
-                return [
-                    'payment_intent' => 'pi_sub_test_' . Str::random(24),
-                    'publishable_key' => config('services.stripe.key'),
-                ];
+        if ($gateway === 'stripe') {
+            $secret = config('services.stripe.secret');
+            if (!$secret) throw new \\RuntimeException('Stripe is not configured.');
 
-            case 'paystack':
-                return [
-                    'redirect_url' => 'https://checkout.paystack.com/sub_test_' . Str::random(20),
-                    'paystack_key' => config('services.paystack.public_key'),
-                ];
+            $response = Http::withToken($secret)->asForm()->timeout(20)
+                ->post('https://api.stripe.com/v1/payment_intents', [
+                    'amount' => $this->toMinorUnits((float) $payment->amount, $payment->currency),
+                    'currency' => strtolower($payment->currency),
+                    'automatic_payment_methods[enabled]' => 'true',
+                    'metadata[payment_reference]' => $payment->payment_reference,
+                    'metadata[subscription_id]' => (string) $subscription->id,
+                    'receipt_email' => $user->email,
+                ])->throw()->json();
 
-            default:
-                return [];
+            if (empty($response['id']) || empty($response['client_secret'])) {
+                throw new \\RuntimeException('Stripe did not return a valid PaymentIntent.');
+            }
+
+            return [
+                'payment_intent' => $response['client_secret'],
+                'payment_intent_id' => $response['id'],
+                'publishable_key' => config('services.stripe.key'),
+            ];
         }
+
+        if (in_array($gateway, ['paystack', 'mobile_money'], true)) {
+            $secret = config('services.paystack.secret');
+            if (!$secret) throw new \\RuntimeException('Paystack is not configured.');
+
+            $response = Http::withToken($secret)->acceptJson()->timeout(20)
+                ->post('https://api.paystack.co/transaction/initialize', [
+                    'email' => $user->email,
+                    'amount' => $this->toMinorUnits((float) $payment->amount, $payment->currency),
+                    'currency' => strtoupper($payment->currency),
+                    'reference' => $payment->payment_reference,
+                    'callback_url' => config('app.frontend_url', env('FRONTEND_URL', config('app.url'))) . '/payment/callback',
+                    'metadata' => [
+                        'payment_reference' => $payment->payment_reference,
+                        'subscription_id' => $subscription->id,
+                        'user_id' => $user->id,
+                    ],
+                ])->throw()->json();
+
+            if (empty($response['status']) || empty($response['data']['authorization_url'])) {
+                throw new \\RuntimeException('Paystack did not return a valid checkout URL.');
+            }
+
+            return [
+                'redirect_url' => $response['data']['authorization_url'],
+                'paystack_key' => config('services.paystack.public_key'),
+            ];
+        }
+
+        throw new \\RuntimeException('Unsupported payment gateway.');
+    }
+
+    private function toMinorUnits(float $amount, string $currency): int
+    {
+        $zeroDecimal = ['BIF', 'CLP', 'DJF', 'GNF', 'JPY', 'KMF', 'KRW', 'MGA', 'PYG', 'RWF', 'UGX', 'VND', 'VUV', 'XAF', 'XOF', 'XPF'];
+        return (int) round($amount * (in_array(strtoupper($currency), $zeroDecimal, true) ? 1 : 100));
     }
 
     public function cancel(UserSubscription $userSubscription): JsonResponse
