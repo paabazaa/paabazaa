@@ -134,6 +134,11 @@ class PaymentController extends Controller
                 return response()->json(['success' => false, 'message' => 'Subscription plan not found or inactive'], 404);
             }
 
+            $currentSubscription = $user->activeSubscription;
+            if ($currentSubscription && $currentSubscription->hasAccess()) {
+                return response()->json(['success' => false, 'message' => 'An active subscription already exists for this account.'], 422);
+            }
+
             $amount = (float) $subscription->price;
             $currency = $subscription->currency;
             $type = 'subscription';
