@@ -20,7 +20,7 @@ At commit `93bf7f765afc17899b0f9836ebfc4fc61b4b7cac`, the backend CI matrix pass
 |---|---|---|---|
 | 1 | Administrator access | PASS; some routes not verified | PARTIAL |
 | 2 | IDOR / draft-course access | PASS with draft-course leak (Medium) | PARTIAL |
-| 3 | Browser-exposed secrets | PASS; low note | PASS — automated source scan passed for 41 frontend files; history scan passed |
+| 3 | Browser-exposed secrets | PASS; low note | PARTIAL — no hard-coded provider secrets found; bearer auth token remains in localStorage and should move to HttpOnly cookies |
 | 4 | Price tampering | PASS | PASS by source inspection |
 | 5 | Invalid quantities | N/A; low note | N/A for commerce quantities; progress bounds added |
 | 6 | Fake payment | FAIL; Critical, dormant | PARTIAL — provider flow implemented; success path not independently tested |
@@ -55,12 +55,14 @@ At commit `93bf7f765afc17899b0f9836ebfc4fc61b4b7cac`, the backend CI matrix pass
 
 **Remaining:** Object-level authorization still needs a full endpoint-by-endpoint test across forums, learning paths, certificates, profiles and instructor resources.
 
-#### 3. Browser-exposed secrets — PASS in reviewed files
-**Review:** Inspected the API client, lesson page, admin/AI/course/instructor-related frontend files and payment component for common credential patterns. The API base URL is public configuration; provider keys are configured server-side.
+#### 3. Browser-exposed secrets — PARTIAL
+**Review:** The frontend source scan checks for hard-coded provider keys, private keys, bearer credentials, public secret environment variables and unsafe HTML sinks. Provider keys remain server-side and the API base URL is public configuration. No hard-coded provider secret was detected by the source/history scans.
 
-**Files:** `frontend/src/lib/api.ts` and inspected frontend source files; `backend/config/services.php`.
+**Residual risk:** `frontend/src/lib/api.ts` persists Sanctum bearer tokens in `localStorage`. This is not a hard-coded provider secret, but any successful same-origin XSS could read the user's token. A full migration to Sanctum stateful HttpOnly Secure cookies and CSRF protection has not been completed; do not treat the static secret scan as proof that browser credentials are unexposed.
 
-**Validation:** The CI source scan passed across 41 frontend source files and a repository-history credential scan passed at commit `93bf7f7`. **Remaining:** Confirm deployment artifacts, environment variables, hosting logs and external CI secrets; automated scans cannot prove secrets are absent from every external system.
+**Files:** `frontend/src/lib/api.ts`, frontend auth pages and `backend/config/services.php`.
+
+**Validation:** CI source scans and repository-history Gitleaks scan passed at prior commits. Confirm deployment artifacts, environment variables, hosting logs and external CI secrets; automated scans cannot prove secrets are absent from every external system.
 
 #### 4. Price tampering — PASS by source inspection
 **Evidence:** Checkout obtains course prices from server-side course records and learning-path price from server-side course totals. Client-supplied amount is not used as the payment amount.
@@ -108,7 +110,9 @@ The prior audit reported allowlisted model fields. No broad mass-assignment rela
 
 **Fix:** Registration sends verification and no longer returns a token. Verification validates signed URL, user ID and email hash. Email changes clear verification and send a new verification message. Login/register/reset/resend routes are throttled. Password reset responses do not disclose whether an account exists. Sanctum token expiry defaults to 60 minutes. Session cookies are HTTP-only and SameSite=Lax by default; `SESSION_SECURE_COOKIE` now defaults to true when `APP_ENV=production` (local development can explicitly set it false).
 
-**Files:** `backend/app/Http/Controllers/Api/AuthController.php`, `backend/routes/api.php`, `backend/config/sanctum.php`, `backend/config/auth.php`, `backend/config/session.php`, `backend/.env.example`.
+**Files:** `backend/app/Http/Controllers/Api/AuthController.php`, `backend/routes/api.php`, `backend/config/sanctum.php`, `backend/config/auth.php`, `backend/config/session.php`, `backend/.env.example`, `frontend/src/app/login/page.tsx`, `frontend/src/app/register/page.tsx`, `frontend/src/app/admin/mfa/page.tsx`.
+
+**Frontend integration:** Added sign-in handling for authenticator/recovery codes, a registration form that explicitly waits for email verification, and an administrator MFA enrollment page that displays the one-time recovery codes after confirmation.
 
 **Tests:** Unsigned verification links are rejected. Complete registration/login/reset/email-delivery/token-revocation tests are pending.
 
