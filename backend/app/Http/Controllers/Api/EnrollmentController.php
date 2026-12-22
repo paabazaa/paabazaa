@@ -45,30 +45,32 @@ class EnrollmentController extends Controller
                     'success' => false,
                     'message' => 'You have already completed this course',
                 ], 422);
-            } elseif ($existingEnrollment->status === 'expired') {
-                // Allow re-enrollment
-            } else {
-                // Reactivate
-                $existingEnrollment->update(['status' => 'active']);
-                return response()->json([
-                    'success' => true,
-                    'message' => 'Enrollment reactivated',
-                    'data' => $existingEnrollment->load('course'),
-                ]);
             }
         }
 
         // Free course
         if ($course->price_type === 'free' || $course->effective_price === 0) {
-            $enrollment = Enrollment::create([
-                'user_id' => $user->id,
-                'course_id' => $course->id,
-                'status' => 'active',
-                'enrollment_type' => 'free',
-                'price_paid' => 0,
-                'enrolled_at' => now(),
-                'started_at' => now(),
-            ]);
+            $enrollment = $existingEnrollment;
+            if ($enrollment) {
+                $enrollment->update([
+                    'status' => 'active',
+                    'enrollment_type' => 'free',
+                    'price_paid' => 0,
+                    'expires_at' => null,
+                    'enrolled_at' => now(),
+                    'started_at' => now(),
+                ]);
+            } else {
+                $enrollment = Enrollment::create([
+                    'user_id' => $user->id,
+                    'course_id' => $course->id,
+                    'status' => 'active',
+                    'enrollment_type' => 'free',
+                    'price_paid' => 0,
+                    'enrolled_at' => now(),
+                    'started_at' => now(),
+                ]);
+            }
 
             return response()->json([
                 'success' => true,
@@ -93,9 +95,8 @@ class EnrollmentController extends Controller
         // Check if user has active subscription that includes this course
         $activeSubscription = $user->activeSubscription;
         if ($activeSubscription && $activeSubscription->hasAccess()) {
-            $enrollment = Enrollment::create([
-                'user_id' => $user->id,
-                'course_id' => $course->id,
+            $enrollment = $existingEnrollment;
+            $values = [
                 'status' => 'active',
                 'enrollment_type' => 'subscription',
                 'price_paid' => 0,
@@ -103,7 +104,15 @@ class EnrollmentController extends Controller
                 'expires_at' => $activeSubscription->current_period_end,
                 'enrolled_at' => now(),
                 'started_at' => now(),
-            ]);
+            ];
+            if ($enrollment) {
+                $enrollment->update($values);
+            } else {
+                $enrollment = Enrollment::create(array_merge($values, [
+                    'user_id' => $user->id,
+                    'course_id' => $course->id,
+                ]));
+            }
 
             return response()->json([
                 'success' => true,
