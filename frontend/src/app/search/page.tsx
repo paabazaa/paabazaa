@@ -66,6 +66,14 @@ interface SearchResults {
   total: number;
 }
 
+interface TrendingCourse {
+  id: number;
+  slug: string;
+  title: string;
+  thumbnail: string | null;
+  category?: { name?: string | null };
+}
+
 const TYPES = [
   { value: 'all', label: 'All' },
   { value: 'courses', label: 'Courses' },
@@ -118,7 +126,7 @@ function SearchPageContent() {
   const [suggestions, setSuggestions] = useState<string[]>([]);
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [popularSearches, setPopularSearches] = useState<string[]>([]);
-  const [trendingCourses, setTrendingCourses] = useState<any[]>([]);
+  const [trendingCourses, setTrendingCourses] = useState<TrendingCourse[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const fetchResults = async () => {
@@ -161,9 +169,9 @@ function SearchPageContent() {
       const response = await fetch(
         `${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'}/api/search/suggestions?q=${encodeURIComponent(value)}&limit=8`
       );
-      const data = await response.json();
+      const data = (await response.json()) as { success?: boolean; data?: Array<{ text: string }> };
       if (data.success) {
-        setSuggestions(data.data.map((s: any) => s.text));
+        setSuggestions((data.data ?? []).map(suggestion => suggestion.text));
       }
     } catch (error) {
       console.error('Suggestions failed:', error);
@@ -175,8 +183,8 @@ function SearchPageContent() {
       const response = await fetch(
         `${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'}/api/search/popular`
       );
-      const data = await response.json();
-      if (data.success) setPopularSearches(data.data);
+      const data = (await response.json()) as { success?: boolean; data?: string[] };
+      if (data.success) setPopularSearches(data.data ?? []);
     } catch (error) {
       console.error('Popular searches failed:', error);
     }
@@ -187,8 +195,8 @@ function SearchPageContent() {
       const response = await fetch(
         `${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'}/api/search/trending`
       );
-      const data = await response.json();
-      if (data.success) setTrendingCourses(data.data.courses || []);
+      const data = (await response.json()) as { success?: boolean; data?: { courses?: TrendingCourse[] } };
+      if (data.success) setTrendingCourses(data.data?.courses ?? []);
     } catch (error) {
       console.error('Trending courses failed:', error);
     }
@@ -237,18 +245,19 @@ function SearchPageContent() {
 
   useEffect(() => {
     if (initialQuery) {
+      // The helper updates state only after its network request completes.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       fetchResults();
     }
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     fetchPopularSearches();
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     fetchTrendingCourses();
   }, [initialQuery, initialType, initialCategory, initialLevel, initialPriceType, initialSort]);
 
   useEffect(() => {
     if (query.length >= 2) {
       fetchSuggestions(query);
-      setShowSuggestions(true);
-    } else {
-      setShowSuggestions(false);
     }
   }, [query]);
 
@@ -264,7 +273,7 @@ function SearchPageContent() {
       params.set('sort', sort);
       router.replace(`/search?${params.toString()}`, { scroll: false });
     }
-  }, [type, category, level, priceType, sort, router]);
+  }, [initialQuery, query, type, category, level, priceType, sort, router]);
 
   if (!initialQuery && !query) {
     // Show search landing page
@@ -283,7 +292,7 @@ function SearchPageContent() {
                 ref={inputRef}
                 placeholder="What do you want to learn?"
                 value={query}
-                onChange={(e) => setQuery(e.target.value)}
+                onChange={(e) => { setQuery(e.target.value); setShowSuggestions(true); }}
                 onKeyDown={handleKeyDown}
                 onFocus={() => query.length >= 2 && setShowSuggestions(true)}
                 className="text-lg py-4 pr-12"
@@ -299,7 +308,7 @@ function SearchPageContent() {
               </Button>
             </div>
 
-            {showSuggestions && suggestions.length > 0 && (
+            {showSuggestions && query.length >= 2 && suggestions.length > 0 && (
               <div className="absolute z-50 w-full max-w-2xl mx-auto mt-2">
                 <Card className="overflow-hidden">
                   <ul className="py-2">
@@ -346,7 +355,7 @@ function SearchPageContent() {
               <div>
                 <h3 className="heading-4 mb-4 text-slate-900 dark:text-slate-50">Trending Courses</h3>
                 <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-                  {trendingCourses.slice(0, 6).map((course: any) => (
+                  {trendingCourses.slice(0, 6).map((course) => (
                     <Link key={course.id} href={`/courses/${course.slug}`} className="card-hover">
                       <div className="aspect-video bg-slate-100 dark:bg-slate-800 rounded-t-xl overflow-hidden">
                         {course.thumbnail ? (
