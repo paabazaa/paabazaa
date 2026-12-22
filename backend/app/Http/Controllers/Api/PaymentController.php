@@ -659,8 +659,6 @@ class PaymentController extends Controller
                     'started_at' => now(),
                 ]);
             }
-        }
-
         } elseif ($payment->subscription_id) {
             $plan = Subscription::whereKey($payment->subscription_id)->first();
             if ($plan) {
