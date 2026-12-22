@@ -631,17 +631,21 @@ class PaymentController extends Controller
     private function fulfillPurchase(Payment $payment): void
     {
         if ($payment->course_id) {
-            // Create enrollment
-            $enrollment = Enrollment::create([
+            // Activate or create the enrollment only after provider verification.
+            $enrollment = Enrollment::firstOrNew([
                 'user_id' => $payment->user_id,
                 'course_id' => $payment->course_id,
+            ]);
+            $enrollment->fill([
                 'status' => 'active',
                 'enrollment_type' => 'purchased',
                 'price_paid' => $payment->amount,
                 'currency' => $payment->currency,
+                'expires_at' => null,
                 'enrolled_at' => now(),
                 'started_at' => now(),
             ]);
+            $enrollment->save();
 
             $payment->update(['metadata' => array_merge($payment->metadata ?? [], ['enrollment_id' => $enrollment->id])]);
 
@@ -654,9 +658,11 @@ class PaymentController extends Controller
             );
         } elseif ($payment->learning_path_id) {
             // Create learning path enrollment
-            $enrollment = \App\Models\LearningPathEnrollment::create([
+            $enrollment = \\App\\Models\\LearningPathEnrollment::firstOrNew([
                 'user_id' => $payment->user_id,
                 'learning_path_id' => $payment->learning_path_id,
+            ]);
+            $enrollment->update([
                 'status' => 'active',
                 'enrolled_at' => now(),
                 'started_at' => now(),
@@ -666,19 +672,24 @@ class PaymentController extends Controller
             $courseIds = $payment->learningPath->courses()->where('courses.status', 'published')->pluck('id');
             $bundleEnrollmentIds = [];
             foreach ($courseIds as $courseId) {
-                $courseEnrollment = Enrollment::firstOrCreate([
+                $courseEnrollment = Enrollment::firstOrNew([
                     'user_id' => $payment->user_id,
                     'course_id' => $courseId,
-                ], [
-                    'status' => 'active',
-                    'enrollment_type' => 'purchased',
-                    'price_paid' => 0,
-                    'currency' => $payment->currency,
-                    'enrolled_at' => now(),
-                    'started_at' => now(),
                 ]);
+                $shouldActivate = !$courseEnrollment->exists
+                    || in_array($courseEnrollment->status, ['refunded', 'expired', 'dropped'], true);
 
-                if ($courseEnrollment->wasRecentlyCreated) {
+                if ($shouldActivate) {
+                    $courseEnrollment->fill([
+                        'status' => 'active',
+                        'enrollment_type' => 'purchased',
+                        'price_paid' => 0,
+                        'currency' => $payment->currency,
+                        'expires_at' => null,
+                        'enrolled_at' => now(),
+                        'started_at' => now(),
+                    ]);
+                    $courseEnrollment->save();
                     $bundleEnrollmentIds[] = $courseEnrollment->id;
                 }
             }
