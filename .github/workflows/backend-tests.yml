@@ -6,6 +6,14 @@ on:
       DB_PASSWORD:
         required: false
 
+  push:
+    branches:
+      - main
+      - security/hardening-audit
+  pull_request:
+    branches:
+      - main
+
 permissions:
   contents: read
 
