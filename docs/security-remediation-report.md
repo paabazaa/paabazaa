@@ -156,7 +156,7 @@ No existing migrations were rewritten. Run migrations in staging and verify roll
 
 ## Tests performed
 
-**Backend CI matrix:** [Run 51160320969 — commit 9917a69](https://github.com/paabazaa/paabazaa/actions/runs/51160320969)
+**Full root CI:** [Run 51160941567 — commit 7b11bc3](https://github.com/paabazaa/paabazaa/actions/runs/51160941567)
 
 - PHP 8.2: PASS
 - PHP 8.3: PASS
