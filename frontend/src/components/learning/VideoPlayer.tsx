@@ -57,7 +57,7 @@ export function VideoPlayer({
   const [isMuted, setIsMuted] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [buffered, setBuffered] = useState(0);
-  const controlsTimeoutRef = useRef<NodeJS.Timeout>();
+  const controlsTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
   // Format time helper
   const formatTime = (seconds: number) => {
@@ -100,7 +100,7 @@ export function VideoPlayer({
   const handlePlay = () => setIsPlaying(true);
   const handlePause = () => setIsPlaying(false);
 
-  const handleSeek = (e: React.MouseEvent<HTMLInputElement>) => {
+  const handleSeek = (e: React.ChangeEvent<HTMLInputElement>) => {
     const time = parseFloat(e.currentTarget.value);
     if (videoRef.current) {
       videoRef.current.currentTime = time;
@@ -108,7 +108,7 @@ export function VideoPlayer({
     }
   };
 
-  const handleVolumeChange = (e: React.MouseEvent<HTMLInputElement>) => {
+  const handleVolumeChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const vol = parseFloat(e.currentTarget.value);
     setVolume(vol);
     setIsMuted(vol === 0);
