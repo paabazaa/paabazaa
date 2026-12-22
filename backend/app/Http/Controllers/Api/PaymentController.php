@@ -718,8 +718,9 @@ class PaymentController extends Controller
     {
         $validator = Validator::make($request->all(), [
             'code' => 'required|string|max:50',
-            'course_id' => 'nullable|exists:courses,id|required_without:learning_path_id',
-            'learning_path_id' => 'nullable|exists:learning_paths,id|required_without:course_id',
+            'course_id' => 'nullable|exists:courses,id|required_without_all:learning_path_id,subscription_id',
+            'learning_path_id' => 'nullable|exists:learning_paths,id|required_without_all:course_id,subscription_id',
+            'subscription_id' => 'nullable|exists:subscriptions,id|required_without_all:course_id,learning_path_id',
         ]);
 
         if ($validator->fails()) {
@@ -728,6 +729,11 @@ class PaymentController extends Controller
                 'message' => 'Validation failed',
                 'errors' => $validator->errors(),
             ], 422);
+        }
+
+        $targets = array_filter([$request->input('course_id'), $request->input('learning_path_id'), $request->input('subscription_id')], fn ($value) => $value !== null && $value !== '');
+        if (count($targets) !== 1) {
+            return response()->json(['success' => false, 'message' => 'Select exactly one purchase target.'], 422);
         }
 
         $coupon = Coupon::where('code', strtoupper(trim($request->code)))->first();
@@ -747,8 +753,8 @@ class PaymentController extends Controller
             ], 422);
         }
 
-        $appliesTo = $request->course_id ? 'course' : 'learning_path';
-        $appliesId = $request->course_id ?? $request->learning_path_id;
+        $appliesTo = $request->course_id ? 'course' : ($request->learning_path_id ? 'learning_path' : 'subscription');
+        $appliesId = $request->course_id ?? $request->learning_path_id ?? $request->subscription_id;
 
         if (!$coupon->canApplyTo($appliesTo, $appliesId)) {
             return response()->json([
@@ -762,8 +768,11 @@ class PaymentController extends Controller
             $course = Course::find($request->course_id);
             $amount = $course?->effective_price ?? 0;
         } elseif ($request->learning_path_id) {
-            $path = \App\Models\LearningPath::find($request->learning_path_id);
-            $amount = $path?->courses()->sum('price') ?? 0;
+            $path = \App\Models\LearningPath::where('status', 'published')->find($request->learning_path_id);
+            $amount = $path?->courses()->where('courses.status', 'published')->sum('price') ?? 0;
+        } elseif ($request->subscription_id) {
+            $plan = Subscription::where('is_active', true)->find($request->subscription_id);
+            $amount = (float) ($plan?->price ?? 0);
         }
 
         if ($amount < (float) $coupon->minimum_amount) {
