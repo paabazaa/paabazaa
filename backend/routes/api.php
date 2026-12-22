@@ -156,7 +156,7 @@ Route::middleware(['auth:sanctum', 'verified'])->group(function () {
 });
 
 // Instructor routes
-Route::middleware(['auth:sanctum', 'verified', 'role:instructor,admin'])->prefix('instructor')->group(function () {
+Route::middleware(['auth:sanctum', 'verified', 'role:instructor,admin', 'admin.mfa'])->prefix('instructor')->group(function () {
     // Courses
     Route::get('/courses', [CourseController::class, 'instructorIndex']);
     Route::post('/courses', [CourseController::class, 'store']);
@@ -203,9 +203,12 @@ Route::middleware(['auth:sanctum', 'verified', 'role:instructor,admin'])->prefix
 });
 
 // Admin routes
-Route::middleware(['auth:sanctum', 'verified', 'role:admin'])->prefix('admin')->group(function () {
+Route::middleware(['auth:sanctum', 'verified', 'role:admin', 'admin.mfa.setup'])->prefix('admin')->group(function () {
     Route::post('/mfa/setup', [AuthController::class, 'setupAdminMfa'])->middleware('throttle:5,1');
     Route::post('/mfa/confirm', [AuthController::class, 'confirmAdminMfa'])->middleware('throttle:5,1');
+});
+
+Route::middleware(['auth:sanctum', 'verified', 'role:admin', 'admin.mfa'])->prefix('admin')->group(function () {
     // Users
     Route::get('/users', [UserController::class, 'adminIndex']);
     Route::get('/users/{user}', [UserController::class, 'adminShow']);
