@@ -357,8 +357,9 @@ export default function SearchPage() {
                               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
                             </svg>
                           </div>
-                        </div>
-                        <div className="p-4">
+                        )}
+                      </div>
+                      <div className="p-4">
                           <h4 className="font-semibold text-slate-900 dark:text-slate-50 line-clamp-1">{course.title}</h4>
                           <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">{course.category?.name}</p>
                         </div>
