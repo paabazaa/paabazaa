@@ -53,7 +53,7 @@ class SecurityRemediationTest extends TestCase
 
     public function test_coupon_scope_cannot_cross_purchase_types(): void
     {
-        $coupon = new \\App\\Models\\Coupon([
+        $coupon = new \App\Models\Coupon([
             'applies_to' => 'specific_courses',
             'applicable_ids' => [12],
         ]);
