@@ -229,6 +229,22 @@ class AssessmentController extends Controller
 
         $attempt->load('assessment.questions');
 
+        $isPrivileged = $user->isAdmin()
+            || ($user->isInstructor() && (int) $attempt->assessment->course->instructor_id === (int) $user->id);
+
+        if (!$isPrivileged) {
+            $mayRevealAnswers = $attempt->status !== 'in_progress'
+                && (bool) $attempt->assessment->show_correct_answers;
+            $mayRevealExplanations = $attempt->status !== 'in_progress'
+                && (bool) $attempt->assessment->show_explanations;
+
+            $attempt->assessment->questions->transform(function ($question) use ($mayRevealAnswers, $mayRevealExplanations) {
+                if (!$mayRevealAnswers) unset($question->correct_answer);
+                if (!$mayRevealExplanations) unset($question->explanation);
+                return $question;
+            });
+        }
+
         return response()->json([
             'success' => true,
             'data' => $attempt,
