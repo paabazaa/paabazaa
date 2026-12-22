@@ -16,6 +16,7 @@ use Laravel\Sanctum\Sanctum;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use App\Http\Middleware\RequireAdminMfa;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Route;
 use Symfony\Component\HttpFoundation\Response;
 
 class SecurityRemediationTest extends TestCase
@@ -278,6 +279,19 @@ class SecurityRemediationTest extends TestCase
             'status' => 'active',
         ]);
         $this->assertSame(1, $user->subscriptions()->count());
+    }
+
+    public function test_every_registered_api_controller_class_exists(): void
+    {
+        foreach (Route::getRoutes() as $route) {
+            $action = $route->getAction('controller');
+            if (!$action) {
+                continue;
+            }
+
+            [$controller] = explode('@', $action, 2);
+            $this->assertTrue(class_exists($controller), "Missing route controller: {$controller}");
+        }
     }
 
 }
