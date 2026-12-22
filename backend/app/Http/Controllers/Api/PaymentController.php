@@ -133,23 +133,51 @@ class PaymentController extends Controller
             $amount = max(0, $amount - $discount);
         }
 
-        // Create payment record
-        $payment = Payment::create([
-            'payment_reference' => 'PAY_' . Str::random(16),
-            'user_id' => $user->id,
-            'course_id' => $course?->id,
-            'learning_path_id' => $learningPath?->id,
-            'type' => $type,
-            'amount' => $amount,
-            'currency' => $currency,
-            'gateway' => $request->payment_method,
-            'status' => 'pending',
-            'metadata' => [
-                'original_amount' => $course?->effective_price ?? $learningPath?->courses()->sum('price') ?? 0,
-                'discount' => $discount,
-                'coupon_code' => $coupon?->code,
-            ],
-        ]);
+        // Reserve coupon capacity and create the pending payment atomically.
+        $originalAmount = $amount;
+        $payment = DB::transaction(function () use (
+            &$coupon, &$amount, &$discount, $originalAmount,
+            $user, $course, $learningPath, $type, $currency, $request
+        ) {
+            if ($coupon) {
+                $coupon = Coupon::whereKey($coupon->id)->lockForUpdate()->first();
+                $appliesTo = $course ? 'course' : 'learning_path';
+                $appliesId = $course?->id ?? $learningPath?->id;
+
+                if (!$coupon || !$coupon->isValid() || !$coupon->canUserUse($user->id)
+                    || !$coupon->canApplyTo($appliesTo, $appliesId)
+                    || $originalAmount < (float) $coupon->minimum_amount) {
+                    return null;
+                }
+
+                $discount = $coupon->calculateDiscount($originalAmount);
+                $amount = max(0, $originalAmount - $discount);
+            }
+
+            return Payment::create([
+                'payment_reference' => 'PAY_' . Str::random(16),
+                'user_id' => $user->id,
+                'course_id' => $course?->id,
+                'learning_path_id' => $learningPath?->id,
+                'type' => $type,
+                'amount' => $amount,
+                'currency' => $currency,
+                'gateway' => $request->payment_method,
+                'status' => 'pending',
+                'metadata' => [
+                    'original_amount' => $originalAmount,
+                    'discount' => $discount,
+                    'coupon_code' => $coupon?->code,
+                ],
+            ]);
+        });
+
+        if (!$payment) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Coupon capacity was used by another checkout. Please validate the coupon again.',
+            ], 422);
+        }
 
         // Initialize the real provider transaction. Never return simulated checkout credentials.
         try {
