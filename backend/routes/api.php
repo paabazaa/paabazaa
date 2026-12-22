@@ -204,8 +204,8 @@ Route::middleware(['auth:sanctum', 'verified', 'role:instructor,admin'])->prefix
 
 // Admin routes
 Route::middleware(['auth:sanctum', 'verified', 'role:admin'])->prefix('admin')->group(function () {
-    Route::post('/mfa/setup', [AuthController::class, 'setupAdminMfa']);
-    Route::post('/mfa/confirm', [AuthController::class, 'confirmAdminMfa']);
+    Route::post('/mfa/setup', [AuthController::class, 'setupAdminMfa'])->middleware('throttle:5,1');
+    Route::post('/mfa/confirm', [AuthController::class, 'confirmAdminMfa'])->middleware('throttle:5,1');
     // Users
     Route::get('/users', [UserController::class, 'adminIndex']);
     Route::get('/users/{user}', [UserController::class, 'adminShow']);
