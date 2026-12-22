@@ -112,6 +112,9 @@ class PaymentController extends Controller
             ], 422);
         }
 
+        // Preserve the authoritative server-side price before applying any discount.
+        $originalAmount = $amount;
+
         // Apply coupon if provided
         $coupon = null;
         $discount = 0;
@@ -134,11 +137,11 @@ class PaymentController extends Controller
         }
 
         // Reserve coupon capacity and create the pending payment atomically.
-        $originalAmount = $amount;
         $payment = DB::transaction(function () use (
             &$coupon, &$amount, &$discount, $originalAmount,
             $user, $course, $learningPath, $type, $currency, $request
         ) {
+            $amount = $originalAmount;
             if ($coupon) {
                 $coupon = Coupon::whereKey($coupon->id)->lockForUpdate()->first();
                 $appliesTo = $course ? 'course' : 'learning_path';
