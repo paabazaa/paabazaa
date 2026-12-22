@@ -171,10 +171,23 @@ class UserController extends Controller
             return response()->json(['success' => false, 'message' => 'You cannot deactivate your own account'], 422);
         }
 
+        $roleChanged = isset($data['role_id']) && (int) $data['role_id'] !== (int) $user->role_id;
+        $newRoleIsAdmin = isset($data['role_id']) && Role::whereKey($data['role_id'])->where('name', 'admin')->exists();
+
+        if ($user->isAdmin() && !$newRoleIsAdmin
+            && User::whereHas('role', fn ($query) => $query->where('name', 'admin'))->count() <= 1) {
+            return response()->json(['success' => false, 'message' => 'The last administrator cannot be demoted'], 422);
+        }
+        if ($user->isAdmin() && array_key_exists('is_active', $data) && !$data['is_active']
+            && User::whereHas('role', fn ($query) => $query->where('name', 'admin'))->where('is_active', true)->count() <= 1) {
+            return response()->json(['success' => false, 'message' => 'The last active administrator cannot be deactivated'], 422);
+        }
+
         $emailChanged = isset($data['email']) && $data['email'] !== $user->email;
         if ($emailChanged) $user->email_verified_at = null;
         $user->fill($data);
         $user->save();
+        if ($roleChanged) $user->tokens()->delete();
         if ($emailChanged) $user->sendEmailVerificationNotification();
 
         return response()->json(['success' => true, 'message' => 'User updated', 'data' => $user->fresh(['role', 'profile'])]);
