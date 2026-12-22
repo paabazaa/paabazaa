@@ -24,6 +24,7 @@ class User extends Authenticatable implements MustVerifyEmail
         'password',
         'remember_token',
         'admin_mfa_secret',
+        'admin_mfa_recovery_codes',
     ];
 
     protected function casts(): array
@@ -34,6 +35,7 @@ class User extends Authenticatable implements MustVerifyEmail
             'is_active' => 'boolean',
             'admin_mfa_enabled' => 'boolean',
             'admin_mfa_secret' => 'encrypted',
+            'admin_mfa_recovery_codes' => 'array',
             'admin_mfa_last_used_counter' => 'integer',
         ];
     }
