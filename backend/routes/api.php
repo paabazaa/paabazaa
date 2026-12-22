@@ -75,7 +75,7 @@ Route::middleware(['auth:sanctum', 'verified'])->group(function () {
     Route::get('/auth/me', [AuthController::class, 'me']);
     Route::put('/auth/profile', [AuthController::class, 'updateProfile']);
     Route::put('/auth/password', [AuthController::class, 'updatePassword']);
-    Route::post('/auth/avatar', [AuthController::class, 'uploadAvatar']);
+    Route::post('/auth/avatar', [AuthController::class, 'uploadAvatar'])->middleware('throttle:avatar-upload');
 
 
     // User dashboard
@@ -178,7 +178,7 @@ Route::middleware(['auth:sanctum', 'verified', 'role:instructor,admin', 'admin.m
     Route::put('/lessons/{lesson}', [LessonController::class, 'update']);
     Route::delete('/lessons/{lesson}', [LessonController::class, 'destroy']);
     Route::post('/lessons/reorder', [LessonController::class, 'reorderLessons']);
-    Route::post('/lessons/{lesson}/upload-video', [LessonController::class, 'uploadVideo'])->middleware('throttle:5,1');
+    Route::post('/lessons/{lesson}/upload-video', [LessonController::class, 'uploadVideo'])->middleware('throttle:video-upload');
 
     // Assessments
     Route::post('/courses/{course}/assessments', [AssessmentController::class, 'store']);
