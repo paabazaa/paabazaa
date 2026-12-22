@@ -57,8 +57,14 @@ class Coupon extends Model
         if ($this->valid_until && now()->gt($this->valid_until)) {
             return false;
         }
-        if ($this->usage_limit && $this->used_count >= $this->usage_limit) {
-            return false;
+        if ($this->usage_limit) {
+            $pendingUses = Payment::where('status', 'pending')
+                ->whereJsonContains('metadata->coupon_code', $this->code)
+                ->count();
+
+            if (($this->used_count + $pendingUses) >= $this->usage_limit) {
+                return false;
+            }
         }
         return true;
     }
@@ -113,6 +119,14 @@ class Coupon extends Model
 
     public function canUserUse(int $userId): bool
     {
-        return $this->getUserUsageCount($userId) < $this->usage_limit_per_user;
+        $limit = $this->usage_limit_per_user;
+        if (!$limit) return true;
+
+        $pendingUses = Payment::where('user_id', $userId)
+            ->where('status', 'pending')
+            ->whereJsonContains('metadata->coupon_code', $this->code)
+            ->count();
+
+        return ($this->getUserUsageCount($userId) + $pendingUses) < $limit;
     }
 }
