@@ -91,7 +91,7 @@ class PaymentController extends Controller
             $currency = $course->currency ?? 'USD';
             $type = 'course_purchase';
         } elseif ($request->learning_path_id) {
-            $learningPath = \App\Models\LearningPath::find($request->learning_path_id);
+            $learningPath = \App\Models\LearningPath::where('status', 'published')->find($request->learning_path_id);
             if (!$learningPath) {
                 return response()->json([
                     'success' => false,
