@@ -422,7 +422,8 @@ class PaymentController extends Controller
 
         DB::transaction(function () use ($payment, $minorAmount, $currency, $refundId) {
             $locked = Payment::whereKey($payment->id)->lockForUpdate()->first();
-            if (!$locked || !in_array($locked->status, ['completed', 'refunded'], true)) return;
+            if (!$locked || !in_array($locked->status, ['completed', 'refunded'], true)
+                || strtoupper($currency) !== strtoupper($locked->currency)) return;
 
             $metadata = $locked->metadata ?? [];
             $requests = $metadata['refund_requests'] ?? [];
@@ -443,11 +444,12 @@ class PaymentController extends Controller
             if (!$matched) return;
 
             $metadata['refund_requests'] = $requests;
-            $metadata['refund_amount_confirmed'] = collect($requests)
+            $confirmedRefundMinor = collect($requests)
                 ->where('status', 'succeeded')
-                ->sum(fn ($item) => (float) ($item['amount'] ?? 0));
+                ->sum(fn ($item) => $this->toMinorUnits((float) ($item['amount'] ?? 0), $locked->currency));
+            $metadata['refund_amount_confirmed_minor'] = $confirmedRefundMinor;
 
-            $fullRefund = $metadata['refund_amount_confirmed'] >= (float) $locked->amount;
+            $fullRefund = $confirmedRefundMinor >= $this->toMinorUnits((float) $locked->amount, $locked->currency);
             $locked->update([
                 'status' => $fullRefund ? 'refunded' : 'completed',
                 'refunded_at' => $fullRefund ? now() : null,
