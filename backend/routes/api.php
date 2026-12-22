@@ -132,6 +132,7 @@ Route::middleware(['auth:sanctum', 'verified'])->group(function () {
 
     // Payments
     Route::post('/payments/checkout', [PaymentController::class, 'checkout']);
+    Route::get('/payments/by-reference/{reference}', [PaymentController::class, 'showByReference']);
     Route::get('/payments/{payment}', [PaymentController::class, 'show']);
     Route::get('/payments/{payment}/receipt', [PaymentController::class, 'receipt']);
 
