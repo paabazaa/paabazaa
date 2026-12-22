@@ -16,7 +16,7 @@ jobs:
     secrets: inherit
 
   frontend-ci:
-    uses: ./frontend/.github/workflows/ci.yml
+    uses: ./.github/workflows/frontend-ci.yml
     secrets: inherit
 
   backend-deploy:
