@@ -246,7 +246,7 @@ class PaymentController extends Controller
             $response = Http::withToken($secret)->acceptJson()->timeout(20)
                 ->post('https://api.paystack.co/transaction/initialize', [
                     'email' => $user->email,
-                    'amount' => (int) round(((float) $payment->amount) * 100),
+                    'amount' => $this->toMinorUnits((float) $payment->amount, $payment->currency),
                     'currency' => strtoupper($payment->currency),
                     'reference' => $payment->payment_reference,
                     'callback_url' => config('app.frontend_url', env('FRONTEND_URL', config('app.url'))) . '/payment/callback',
@@ -536,7 +536,7 @@ class PaymentController extends Controller
             return;
         }
 
-        $expected = (int) round(((float) $payment->amount) * 100);
+        $expected = $this->toMinorUnits((float) $payment->amount, $payment->currency);
         if (($verified['status'] ?? null) !== 'success'
             || (int) ($verified['amount'] ?? -1) !== $expected
             || strtoupper((string) ($verified['currency'] ?? '')) !== strtoupper($payment->currency)
