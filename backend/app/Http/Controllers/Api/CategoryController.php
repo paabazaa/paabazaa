@@ -50,7 +50,7 @@ class CategoryController extends Controller
     public function courses(Category $category, Request $request): JsonResponse
     {
         $query = $category->courses()
-            ->with(['instructor', 'category'])
+            ->with(['instructor:id,name', 'category'])
             ->withCount(['enrollments', 'reviews'])
             ->withAvg('reviews', 'rating');
 
