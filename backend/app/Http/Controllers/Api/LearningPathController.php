@@ -84,10 +84,11 @@ class LearningPathController extends Controller
         foreach ($courses as $course) {
             $isOwnerOrAdmin = $user && ($user->isAdmin()
                 || ($user->isInstructor() && (int) $course->instructor_id === (int) $user->id));
-            $isEnrolled = $user && Enrollment::where('user_id', $user->id)
+            $enrollment = $user ? Enrollment::where('user_id', $user->id)
                 ->where('course_id', $course->id)
                 ->whereIn('status', ['active', 'completed'])
-                ->exists();
+                ->first() : null;
+            $isEnrolled = $enrollment !== null && $enrollment->hasAccess();
             if ($isOwnerOrAdmin || $isEnrolled) {
                 continue;
             }
