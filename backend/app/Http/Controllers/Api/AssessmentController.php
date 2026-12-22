@@ -49,7 +49,7 @@ class AssessmentController extends Controller
         $assessment->load('questions');
 
         // Hide correct answers for students taking assessment
-        if ($enrollment && !$user->isInstructor() && !$user->isAdmin()) {
+        if ($enrollment && !$isOwnerOrAdmin) {
             $assessment->questions->transform(function ($question) {
                 unset($question->correct_answer);
                 return $question;
