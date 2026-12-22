@@ -49,7 +49,8 @@ class LearningPathController extends Controller
 
     public function show(LearningPath $learningPath): JsonResponse
     {
-        if ($learningPath->status !== 'published' && !Auth::user()?->isAdmin()) {
+        $user = Auth::guard('sanctum')->user() ?? Auth::user();
+        if ($learningPath->status !== 'published' && !$user?->isAdmin()) {
             return response()->json(['success' => false, 'message' => 'Learning path not found'], 404);
         }
 
@@ -68,16 +69,44 @@ class LearningPathController extends Controller
 
     public function curriculum(LearningPath $learningPath): JsonResponse
     {
-        if ($learningPath->status !== 'published' && !Auth::user()?->isAdmin()) {
+        $user = Auth::guard('sanctum')->user() ?? Auth::user();
+        if ($learningPath->status !== 'published' && !$user?->isAdmin()) {
             return response()->json(['success' => false, 'message' => 'Learning path not found'], 404);
         }
 
         $courses = $learningPath->courses()
             ->where('courses.status', 'published')
             ->with(['modules.lessons' => function ($query) {
-                $query->orderBy('sort_order');
+                $query->where('is_published', true)->orderBy('sort_order');
             }])
             ->get();
+
+        foreach ($courses as $course) {
+            $isOwnerOrAdmin = $user && ($user->isAdmin()
+                || ($user->isInstructor() && (int) $course->instructor_id === (int) $user->id));
+            $isEnrolled = $user && Enrollment::where('user_id', $user->id)
+                ->where('course_id', $course->id)
+                ->whereIn('status', ['active', 'completed'])
+                ->exists();
+            if ($isOwnerOrAdmin || $isEnrolled) {
+                continue;
+            }
+
+            foreach ($course->modules as $module) {
+                foreach ($module->lessons as $lesson) {
+                    if (!$lesson->is_free_preview) {
+                        $lesson->makeHidden([
+                            'content',
+                            'video_url',
+                            'video_provider',
+                            'video_duration_seconds',
+                            'resources',
+                            'transcript',
+                        ]);
+                    }
+                }
+            }
+        }
 
         return response()->json(['success' => true, 'data' => $courses]);
     }
