@@ -2,8 +2,9 @@ import Link from 'next/link';
 import { PageShell } from '@/components/layout/PageShell';
 import { Prose } from '@/components/layout/Prose';
 import { site } from '@/lib/site';
+import { pageMetadata } from '@/lib/seo';
 
-export const metadata = { title: 'Privacy Policy', description: 'How LearnHub collects, uses and protects your information.' };
+export const metadata = pageMetadata('/privacy');
 
 export default function Page() {
   return (

@@ -2,8 +2,9 @@ import Link from 'next/link';
 import { PageShell } from '@/components/layout/PageShell';
 import { Prose } from '@/components/layout/Prose';
 import { site } from '@/lib/site';
+import { pageMetadata } from '@/lib/seo';
 
-export const metadata = { title: 'Terms of Service', description: 'The rules for using LearnHub.' };
+export const metadata = pageMetadata('/terms');
 
 export default function Page() {
   return (

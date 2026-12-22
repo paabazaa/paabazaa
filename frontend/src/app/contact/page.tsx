@@ -2,8 +2,9 @@ import Link from 'next/link';
 import { PageShell } from '@/components/layout/PageShell';
 import { ContactForm } from '@/components/ContactForm';
 import { site } from '@/lib/site';
+import { pageMetadata } from '@/lib/seo';
 
-export const metadata = { title: 'Contact Us', description: 'Get in touch with the LearnHub team.' };
+export const metadata = pageMetadata('/contact');
 
 export default function ContactUsPage() {
   return (

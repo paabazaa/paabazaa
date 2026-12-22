@@ -1,10 +1,5 @@
-import type { Metadata } from 'next';
-
-export const metadata: Metadata = {
-  title: 'AI learning assistant',
-  description: 'Get study help from the LearnHub AI assistant.',
-  openGraph: { title: 'AI learning assistant', description: 'Get study help from the LearnHub AI assistant.' },
-};
+import { pageMetadata } from '@/lib/seo';
+export const metadata = pageMetadata('/ai');
 
 export default function Layout({ children }: { children: React.ReactNode }) {
   return children;

@@ -84,7 +84,7 @@ export default function CertificateVerificationPage() {
                   <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
                 </svg>
               </div>
-              <h2 className="heading-3 mb-2 text-slate-900 dark:text-slate-50">Certificate Not Found</h2>
+              <h1 className="heading-3 mb-2 text-slate-900 dark:text-slate-50">Certificate Not Found</h1>
               <p className="text-slate-600 dark:text-slate-400 mb-6">
                 {error || 'The certificate you are trying to verify does not exist or has been revoked.'}
               </p>
@@ -123,9 +123,9 @@ export default function CertificateVerificationPage() {
                       </svg>
                     )}
                   </div>
-                  <h2 className={`heading-2 mb-2 ${is_valid ? 'text-green-700 dark:text-green-400' : 'text-red-700 dark:text-red-400'}`}>
+                  <h1 className={`heading-2 mb-2 ${is_valid ? 'text-green-700 dark:text-green-400' : 'text-red-700 dark:text-red-400'}`}>
                     {is_valid ? 'Certificate Verified' : 'Certificate Invalid'}
-                  </h2>
+                  </h1>
                   <p className="text-slate-600 dark:text-slate-400">
                     {is_valid
                       ? 'This certificate has been successfully verified and is valid.'
@@ -217,10 +217,10 @@ export default function CertificateVerificationPage() {
                     <p className="text-2xl font-serif text-slate-700 dark:text-slate-300 mb-2">Certificate of Completion</p>
                     <p className="text-slate-500 dark:text-slate-400 mb-6">This certifies that</p>
 
-                    <h3 className="text-3xl font-bold text-slate-900 dark:text-slate-100 mb-4">{cert.student_name}</h3>
+                    <h2 className="text-3xl font-bold text-slate-900 dark:text-slate-100 mb-4">{cert.student_name}</h2>
 
                     <p className="text-lg text-slate-700 dark:text-slate-300 mb-2">has successfully completed</p>
-                    <h4 className="text-xl font-semibold text-primary-700 dark:text-primary-300 mb-6">{cert.course_title}</h4>
+                    <h3 className="text-xl font-semibold text-primary-700 dark:text-primary-300 mb-6">{cert.course_title}</h3>
 
                     <div className="grid grid-cols-2 gap-4 text-sm text-slate-600 dark:text-slate-400 mb-6">
                       <div>

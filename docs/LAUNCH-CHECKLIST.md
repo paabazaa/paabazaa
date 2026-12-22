@@ -28,3 +28,10 @@
 - `NEXT_PUBLIC_CONTACT_EMAIL`, `NEXT_PUBLIC_CONTACT_PHONE`, `NEXT_PUBLIC_CONTACT_ADDRESS`
 - `NEXT_PUBLIC_GA_ID` (optional)
 - Have a lawyer review `/privacy`, `/terms` and `/cookies`; they are sensible drafts, not legal advice.
+
+## SEO
+- All titles, descriptions, canonical, Open Graph and Twitter tags come from `frontend/src/lib/seo.ts` (one table, easy to edit). Titles stay within 60 characters including " | LearnHub"; descriptions are 120 to 160 characters.
+- Pages whose content is not written yet (about, blog, careers, press, faqs, affiliates) are `noindex` and left out of the sitemap. Remove `noindex: true` from their entry in `seo.ts` once the page has real content.
+- Sitemap: `app/sitemap.ts` (lists indexable pages plus every course, category and learning path from the API). Dates come from `scripts/lastmod.mjs`, which runs before each build.
+- Robots: `app/robots.ts` lets Google in and closes admin, private and API paths.
+- Structured data: Organization and WebSite on the home page, Course on each course page.

@@ -8,6 +8,8 @@ import { Footer } from '@/components/layout/Footer';
 import { Button } from '@/components/ui/Button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
+import { JsonLd } from '@/components/JsonLd';
+import { site } from '@/lib/site';
 
 interface Course {
   id: number;
@@ -212,8 +214,23 @@ export default function CourseDetailPage({ params }: { params: Promise<{ slug: s
     }, 0);
   };
 
+  // Course structured data, built only from this course's real fields.
+  const courseSchema: Record<string, unknown> = {
+    '@context': 'https://schema.org',
+    '@type': 'Course',
+    name: course.title,
+    description: course.short_description || course.description,
+    url: `${site.url}/courses/${course.slug}`,
+    isAccessibleForFree: true,
+    provider: { '@type': 'Organization', name: site.name, url: `${site.url}/` },
+    ...(course.thumbnail ? { image: course.thumbnail } : {}),
+    ...(course.category?.name ? { about: course.category.name } : {}),
+    ...(course.reviews_count > 0 ? { aggregateRating: { '@type': 'AggregateRating', ratingValue: course.reviews_avg_rating, reviewCount: course.reviews_count } } : {}),
+  };
+
   return (
     <div className="flex min-h-screen flex-col">
+      <JsonLd data={courseSchema} />
       <Header />
 
       <main className="flex-1">
@@ -407,7 +424,7 @@ export default function CourseDetailPage({ params }: { params: Promise<{ slug: s
                             <span className="text-sm font-medium text-primary-600 dark:text-primary-400">
                               Module {moduleIndex + 1}
                             </span>
-                            <h3 className="font-semibold text-slate-900 dark:text-slate-50">{module.title}</h3>
+                            <h2 className="font-semibold text-slate-900 dark:text-slate-50">{module.title}</h2>
                           </div>
                           <div className="flex items-center gap-4 text-sm text-slate-500 dark:text-slate-400">
                             <span>{module.lessons.length} lessons</span>
@@ -426,7 +443,7 @@ export default function CourseDetailPage({ params }: { params: Promise<{ slug: s
                             </span>
                             <div className="flex-1 min-w-0">
                               <div className="flex items-center gap-2">
-                                <h4 className="font-medium text-slate-900 dark:text-slate-50 truncate">{lesson.title}</h4>
+                                <h3 className="font-medium text-slate-900 dark:text-slate-50 truncate">{lesson.title}</h3>
                                 {lesson.is_free_preview && (
                                   <Badge variant="outline" size="sm">Free Preview</Badge>
                                 )}
@@ -457,7 +474,7 @@ export default function CourseDetailPage({ params }: { params: Promise<{ slug: s
                         {course.instructor.name.charAt(0)}
                       </div>
                       <div>
-                        <h3 className="heading-4 text-slate-900 dark:text-slate-50">{course.instructor.name}</h3>
+                        <h2 className="heading-4 text-slate-900 dark:text-slate-50">{course.instructor.name}</h2>
                         {course.instructor.headline && (
                           <p className="text-primary-600 dark:text-primary-400 mt-1">{course.instructor.headline}</p>
                         )}
@@ -484,7 +501,7 @@ export default function CourseDetailPage({ params }: { params: Promise<{ slug: s
                       </div>
                     </div>
                     <div className="prose prose-slate dark:prose-invert mt-6 md:mt-0">
-                      <h4 className="heading-4 mb-3">About the Instructor</h4>
+                      <h3 className="heading-4 mb-3">About the Instructor</h3>
                       <p>{course.instructor.bio || 'Experienced instructor passionate about teaching and helping students achieve their goals.'}</p>
                     </div>
                   </div>
@@ -494,7 +511,7 @@ export default function CourseDetailPage({ params }: { params: Promise<{ slug: s
               {activeTab === 'reviews' && (
                 <div className="space-y-6">
                   <div className="flex items-center justify-between">
-                    <h3 className="heading-3">Student Reviews</h3>
+                    <h2 className="heading-3">Student Reviews</h2>
                     <div className="flex items-center gap-4">
                       <div className="text-3xl font-bold text-slate-900 dark:text-slate-50">{(course.reviews_avg_rating || 4.8).toFixed(1)}</div>
                       <div className="flex gap-0.5">

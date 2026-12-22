@@ -1,7 +1,8 @@
 import Link from 'next/link';
 import { PageShell } from '@/components/layout/PageShell';
+import { pageMetadata } from '@/lib/seo';
 
-export const metadata = { title: 'Press', description: 'Press information about LearnHub.' };
+export const metadata = pageMetadata('/press');
 
 export default function PressPage() {
   return (

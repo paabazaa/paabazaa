@@ -2,8 +2,9 @@ import Link from 'next/link';
 import { PageShell } from '@/components/layout/PageShell';
 import { Prose } from '@/components/layout/Prose';
 import { site } from '@/lib/site';
+import { pageMetadata } from '@/lib/seo';
 
-export const metadata = { title: 'Accessibility', description: 'How LearnHub is built to be accessible, and how to report a problem.' };
+export const metadata = pageMetadata('/accessibility');
 
 export default function Page() {
   return (

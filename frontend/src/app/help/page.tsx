@@ -1,7 +1,8 @@
 import Link from 'next/link';
 import { PageShell } from '@/components/layout/PageShell';
+import { pageMetadata } from '@/lib/seo';
 
-export const metadata = { title: 'Help Center', description: 'Answers and support for learners and instructors.' };
+export const metadata = pageMetadata('/help');
 
 export default function HelpCenterPage() {
   return (

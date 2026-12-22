@@ -224,7 +224,7 @@ export default function SearchPage() {
     }
     fetchPopularSearches();
     fetchTrendingCourses();
-  }, [initialQuery, initialType, initialCategory, initialLevel, initialPriceType, initialSort]);
+  }, [initialQuery, initialType, initialCategory, initialLevel, initialSort]);
 
   useEffect(() => {
     if (query.length >= 2) {
@@ -306,7 +306,7 @@ export default function SearchPage() {
             {/* Popular Searches */}
             {popularSearches.length > 0 && (
               <div className="mb-12">
-                <h3 className="heading-4 mb-4 text-slate-900 dark:text-slate-50">Popular Searches</h3>
+                <h2 className="heading-4 mb-4 text-slate-900 dark:text-slate-50">Popular Searches</h2>
                 <div className="flex flex-wrap gap-2 justify-center">
                   {popularSearches.map((search) => (
                     <Button
@@ -326,7 +326,7 @@ export default function SearchPage() {
             {/* Trending Courses */}
             {trendingCourses.length > 0 && (
               <div>
-                <h3 className="heading-4 mb-4 text-slate-900 dark:text-slate-50">Trending Courses</h3>
+                <h2 className="heading-4 mb-4 text-slate-900 dark:text-slate-50">Trending Courses</h2>
                 <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
                   {trendingCourses.slice(0, 6).map((course: any) => (
                     <Link key={course.id} href={`/courses/${course.slug}`} className="card-hover">
@@ -342,7 +342,7 @@ export default function SearchPage() {
                           )}
                         </div>
                         <div className="p-4">
-                          <h4 className="font-semibold text-slate-900 dark:text-slate-50 line-clamp-1">{course.title}</h4>
+                          <h3 className="font-semibold text-slate-900 dark:text-slate-50 line-clamp-1">{course.title}</h3>
                           <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">{course.category?.name}</p>
                         </div>
                       </Link>
@@ -639,7 +639,7 @@ export default function SearchPage() {
               <svg className="mx-auto h-16 w-16 text-slate-300 dark:text-slate-600 mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9.172 16.172a4 4 0 015.656 0M9 10h.01M15 10h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
               </svg>
-              <h3 className="heading-4 mb-2 text-slate-900 dark:text-slate-50">No results found</h3>
+              <h2 className="heading-4 mb-2 text-slate-900 dark:text-slate-50">No results found</h2>
               <p className="text-slate-600 dark:text-slate-400 mb-6">Try adjusting your search or filters</p>
               <Button variant="outline" onClick={() => { setQuery(''); handleSearch(''); }}>Clear Search</Button>
             </div>

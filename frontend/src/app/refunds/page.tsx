@@ -2,8 +2,9 @@ import Link from 'next/link';
 import { PageShell } from '@/components/layout/PageShell';
 import { Prose } from '@/components/layout/Prose';
 import { site } from '@/lib/site';
+import { pageMetadata } from '@/lib/seo';
 
-export const metadata = { title: 'Refund Policy', description: 'LearnHub courses are free, so there is nothing to refund.' };
+export const metadata = pageMetadata('/refunds');
 
 export default function Page() {
   return (

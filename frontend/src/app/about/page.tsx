@@ -1,7 +1,8 @@
 import Link from 'next/link';
 import { PageShell } from '@/components/layout/PageShell';
+import { pageMetadata } from '@/lib/seo';
 
-export const metadata = { title: 'About Us', description: 'About LearnHub and why we make learning free.' };
+export const metadata = pageMetadata('/about');
 
 export default function AboutUsPage() {
   return (

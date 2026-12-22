@@ -1,10 +1,7 @@
-import type { Metadata } from 'next';
+import { make } from '@/lib/seo';
 
-export const metadata: Metadata = {
-  title: 'Forum discussion',
-  description: 'Read and join this learner discussion.',
-  openGraph: { title: 'Forum discussion', description: 'Read and join this learner discussion.' },
-};
+// Forum threads need a signed-in account, so they are kept out of search results.
+export const metadata = make('/forums', 'Forum discussion', 'Read and join this LearnHub learner discussion. Sign in to your account to see the posts and reply to other learners in the forum.', { noindex: true, canonical: false });
 
 export default function Layout({ children }: { children: React.ReactNode }) {
   return children;

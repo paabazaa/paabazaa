@@ -1,6 +1,7 @@
 import { PageShell } from '@/components/layout/PageShell';
+import { pageMetadata } from '@/lib/seo';
 
-export const metadata = { title: 'Blog', description: 'News and learning tips from LearnHub.' };
+export const metadata = pageMetadata('/blog');
 
 export default function BlogPage() {
   return (

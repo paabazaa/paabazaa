@@ -1,7 +1,8 @@
 import Link from 'next/link';
 import { PageShell } from '@/components/layout/PageShell';
+import { pageMetadata } from '@/lib/seo';
 
-export const metadata = { title: 'Community', description: 'Join the LearnHub community of learners.' };
+export const metadata = pageMetadata('/community');
 
 export default function CommunityPage() {
   return (

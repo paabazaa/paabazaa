@@ -188,7 +188,7 @@ export default function CoursesPage() {
                 <div className="sticky top-24 space-y-6">
                   {/* Search */}
                   <div>
-                    <h3 className="font-semibold text-slate-900 dark:text-slate-50 mb-3">Search Courses</h3>
+                    <h2 className="font-semibold text-slate-900 dark:text-slate-50 mb-3">Search Courses</h2>
                     <Input
                       placeholder="Search courses..."
                       value={filters.search}
@@ -199,7 +199,7 @@ export default function CoursesPage() {
 
                   {/* Category Filter */}
                   <div>
-                    <h3 className="font-semibold text-slate-900 dark:text-slate-50 mb-3">Categories</h3>
+                    <h2 className="font-semibold text-slate-900 dark:text-slate-50 mb-3">Categories</h2>
                     <Select
                       value={filters.category}
                       onChange={(e) => handleFilterChange('category', e.target.value)}
@@ -213,7 +213,7 @@ export default function CoursesPage() {
 
                   {/* Level Filter */}
                   <div>
-                    <h3 className="font-semibold text-slate-900 dark:text-slate-50 mb-3">Level</h3>
+                    <h2 className="font-semibold text-slate-900 dark:text-slate-50 mb-3">Level</h2>
                     <Select
                       value={filters.level}
                       onChange={(e) => handleFilterChange('level', e.target.value)}
@@ -223,7 +223,7 @@ export default function CoursesPage() {
                   </div>
                   {/* Sort */}
                   <div>
-                    <h3 className="font-semibold text-slate-900 dark:text-slate-50 mb-3">Sort By</h3>
+                    <h2 className="font-semibold text-slate-900 dark:text-slate-50 mb-3">Sort By</h2>
                     <Select
                       value={filters.sort}
                       onChange={(e) => handleFilterChange('sort', e.target.value)}
@@ -288,7 +288,7 @@ export default function CoursesPage() {
                     <svg className="mx-auto h-16 w-16 text-slate-300 dark:text-slate-600 mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9.172 16.172a4 4 0 015.656 0M9 10h.01M15 10h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                     </svg>
-                    <h3 className="heading-4 mb-2 text-slate-900 dark:text-slate-50">No courses found</h3>
+                    <h2 className="heading-4 mb-2 text-slate-900 dark:text-slate-50">No courses found</h2>
                     <p className="text-slate-600 dark:text-slate-400 mb-6">Try adjusting your filters or search terms</p>
                     <Button variant="outline" onClick={() => {
                       setFilters({ search: '', category: '', level: '', price_type: '', sort: 'latest' });
@@ -332,9 +332,9 @@ export default function CoursesPage() {
                               <Badge variant="outline" size="sm" className="capitalize">{course.level}</Badge>
                             </div>
 
-                            <h3 className="heading-4 mb-2 text-slate-900 dark:text-slate-50 group-hover:text-primary-600 dark:group-hover:text-primary-400 transition-colors">
+                            <h2 className="heading-4 mb-2 text-slate-900 dark:text-slate-50 group-hover:text-primary-600 dark:group-hover:text-primary-400 transition-colors">
                               <Link href={`/courses/${course.slug}`}>{course.title}</Link>
-                            </h3>
+                            </h2>
 
                             <p className="text-sm text-slate-600 dark:text-slate-400 mb-4 line-clamp-2">
                               {course.short_description}

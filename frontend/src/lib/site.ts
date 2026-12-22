@@ -2,7 +2,7 @@
 export const site = {
   name: 'LearnHub',
   url: (process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000').replace(/\/$/, ''),
-  description: 'Master in-demand skills with expert-led courses. Every course is free, and you earn verified certificates.',
+  description: 'Learn from expert instructors with free courses, graded assessments and verified certificates. Create your free LearnHub account and start today.',
   email: process.env.NEXT_PUBLIC_CONTACT_EMAIL || '',
   phone: process.env.NEXT_PUBLIC_CONTACT_PHONE || '',
   address: process.env.NEXT_PUBLIC_CONTACT_ADDRESS || '',

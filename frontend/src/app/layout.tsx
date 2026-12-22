@@ -22,7 +22,7 @@ export const metadata: Metadata = {
     default: 'LearnHub - Your Gateway to Professional Skills',
     template: '%s | LearnHub',
   },
-  description: 'Master in-demand skills with expert-led courses. Join millions of learners worldwide and advance your career with certificates from top instructors.',
+  description: site.description,
   keywords: ['online learning', 'courses', 'education', 'skills', 'certificates', 'professional development', 'e-learning'],
   authors: [{ name: 'LearnHub' }],
   creator: 'LearnHub',
@@ -49,7 +49,7 @@ export const metadata: Metadata = {
     url: process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000',
     siteName: 'LearnHub',
     title: 'LearnHub - Your Gateway to Professional Skills',
-    description: 'Master in-demand skills with expert-led courses. Join millions of learners worldwide.',
+    description: site.description,
     images: [
       {
         url: '/og-image.png',
@@ -62,7 +62,7 @@ export const metadata: Metadata = {
   twitter: {
     card: 'summary_large_image',
     title: 'LearnHub - Your Gateway to Professional Skills',
-    description: 'Master in-demand skills with expert-led courses.',
+    description: site.description,
     images: ['/og-image.png'],
     creator: '@learnhub',
   },

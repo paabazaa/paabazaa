@@ -191,7 +191,7 @@ export default function LearningPathsPage() {
                 <svg className="mx-auto h-16 w-16 text-slate-300 dark:text-slate-600 mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
                 </svg>
-                <h3 className="heading-4 mb-2 text-slate-900 dark:text-slate-50">No learning paths found</h3>
+                <h2 className="heading-4 mb-2 text-slate-900 dark:text-slate-50">No learning paths found</h2>
                 <p className="text-slate-600 dark:text-slate-400">Check back soon for new programs</p>
               </div>
             ) : (
@@ -215,9 +215,9 @@ export default function LearningPathsPage() {
                     </div>
 
                     <div className="p-5 flex-1 flex flex-col">
-                      <h3 className="heading-4 mb-2 text-slate-900 dark:text-slate-50 hover:text-primary-600 dark:hover:text-primary-400 transition-colors">
+                      <h2 className="heading-4 mb-2 text-slate-900 dark:text-slate-50 hover:text-primary-600 dark:hover:text-primary-400 transition-colors">
                         {path.title}
-                      </h3>
+                      </h2>
 
                       <p className="text-sm text-slate-600 dark:text-slate-400 mb-4 flex-1 line-clamp-2">
                         {path.short_description || path.description.slice(0, 120)}...
@@ -242,7 +242,7 @@ export default function LearningPathsPage() {
                       {/* Learning Outcomes Preview */}
                       {path.learning_outcomes && path.learning_outcomes.length > 0 && (
                         <div className="mb-4">
-                          <h4 className="text-xs font-medium text-slate-500 dark:text-slate-400 mb-2 uppercase tracking-wider">What you'll learn</h4>
+                          <h3 className="text-xs font-medium text-slate-500 dark:text-slate-400 mb-2 uppercase tracking-wider">What you'll learn</h3>
                           <div className="flex flex-wrap gap-1.5">
                             {path.learning_outcomes.slice(0, 4).map((outcome) => (
                               <Badge key={outcome} variant="outline" size="sm">{outcome}</Badge>

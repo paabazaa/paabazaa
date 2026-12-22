@@ -300,7 +300,7 @@ export default function AiFeaturesPage() {
                       </CardHeader>
                       <CardContent className="space-y-4">
                         <div>
-                          <h4 className="font-medium text-slate-900 dark:text-slate-100 mb-2">Courses</h4>
+                          <h3 className="font-medium text-slate-900 dark:text-slate-100 mb-2">Courses</h3>
                           <div className="flex flex-wrap gap-2">
                             {week.courses.map((course) => (
                               <Badge key={course.id} variant="outline" size="sm">
@@ -310,7 +310,7 @@ export default function AiFeaturesPage() {
                           </div>
                         </div>
                         <div>
-                          <h4 className="font-medium text-slate-900 dark:text-slate-100 mb-2">Milestones</h4>
+                          <h3 className="font-medium text-slate-900 dark:text-slate-100 mb-2">Milestones</h3>
                           <ul className="space-y-1 list-disc list-inside text-slate-700 dark:text-slate-300">
                             {week.milestones.map((milestone, i) => (
                               <li key={i}>{milestone}</li>
@@ -318,7 +318,7 @@ export default function AiFeaturesPage() {
                           </ul>
                         </div>
                         <div>
-                          <h4 className="font-medium text-slate-900 dark:text-slate-100 mb-2">Suggested Activities</h4>
+                          <h3 className="font-medium text-slate-900 dark:text-slate-100 mb-2">Suggested Activities</h3>
                           <ul className="space-y-1 list-disc list-inside text-slate-700 dark:text-slate-300">
                             {week.activities.map((activity, i) => (
                               <li key={i}>{activity}</li>

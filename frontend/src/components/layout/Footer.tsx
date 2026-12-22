@@ -61,7 +61,7 @@ export function Footer() {
 
           {/* Product */}
           <div>
-            <h4 className="font-semibold text-slate-900 dark:text-slate-50">Product</h4>
+            <h2 className="font-semibold text-slate-900 dark:text-slate-50">Product</h2>
             <ul className="mt-4 space-y-3" role="list">
               {footerLinks.product.map((link) => (
                 <li key={link.name}>
@@ -75,7 +75,7 @@ export function Footer() {
 
           {/* Company */}
           <div>
-            <h4 className="font-semibold text-slate-900 dark:text-slate-50">Company</h4>
+            <h2 className="font-semibold text-slate-900 dark:text-slate-50">Company</h2>
             <ul className="mt-4 space-y-3" role="list">
               {footerLinks.company.map((link) => (
                 <li key={link.name}>
@@ -89,7 +89,7 @@ export function Footer() {
 
           {/* Support */}
           <div>
-            <h4 className="font-semibold text-slate-900 dark:text-slate-50">Support</h4>
+            <h2 className="font-semibold text-slate-900 dark:text-slate-50">Support</h2>
             <ul className="mt-4 space-y-3" role="list">
               {footerLinks.support.map((link) => (
                 <li key={link.name}>
@@ -103,7 +103,7 @@ export function Footer() {
 
           {/* Legal */}
           <div>
-            <h4 className="font-semibold text-slate-900 dark:text-slate-50">Legal</h4>
+            <h2 className="font-semibold text-slate-900 dark:text-slate-50">Legal</h2>
             <ul className="mt-4 space-y-3" role="list">
               {footerLinks.legal.map((link) => (
                 <li key={link.name}>

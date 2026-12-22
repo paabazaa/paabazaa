@@ -3,8 +3,9 @@ import { CookieReset } from '@/components/CookieConsent';
 import { PageShell } from '@/components/layout/PageShell';
 import { Prose } from '@/components/layout/Prose';
 import { site } from '@/lib/site';
+import { pageMetadata } from '@/lib/seo';
 
-export const metadata = { title: 'Cookie Policy', description: 'How LearnHub uses cookies and local storage.' };
+export const metadata = pageMetadata('/cookies');
 
 export default function Page() {
   return (
