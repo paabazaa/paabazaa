@@ -10,7 +10,7 @@
 
 The existing Next.js 16 / Laravel 12 application was retained. Targeted changes address registration verification bypass, lesson HTML injection, draft-course and assessment access, payment initialization and webhook trust, coupon eligibility/race conditions, AI input boundaries, public instructor email exposure, API throttling, token lifetime and CORS configuration.
 
-At commit `b12f0b490fe51ae632b20cc718b70f5203503880`, the backend CI matrix passed on PHP 8.2, 8.3 and 8.4: **37 tests passed, 409 assertions per matrix job**. The suite now covers provider checkout/webhook test flows, unsigned verification links, coupon scope, unpublished lesson/assessment access, expired subscription access, answer-key disclosure and instructor ownership of assessment results. GitHub's repository-history secret scan also passed; the frontend source security scan passed across 49 files. The branch also revokes API tokens before administrator account deletion, defaults session cookies to Secure in production, adds login/register/MFA screens, and adds a Suspense boundary for search query parameters. The latest frontend build and full CI are still pending.
+At commit `9917a6930b03f977488f20728ebc618c434d1771`, the backend CI matrix passed on PHP 8.2, 8.3 and 8.4: **38 tests passed, 414 assertions per matrix job**. The suite now covers provider checkout/webhook test flows, unsigned verification links, coupon scope, unpublished lesson/assessment access, expired subscription access, answer-key disclosure and instructor ownership of assessment results. GitHub's repository-history secret scan also passed; the frontend source security scan passed across 49 files. The branch also revokes API tokens before administrator account deletion, defaults session cookies to Secure in production, adds login/register/MFA screens, and adds a Suspense boundary for search query parameters. The full root CI passed at commit `9c70d398c32fdca2409b90bd6f130a73f7d43b08`, including backend PHP matrix, Gitleaks history scan, frontend source scan, lint, type-check and production build. A later search-page dependency cleanup is on the current branch and its follow-up CI is pending.
 
 **Production decision: NO-GO.** Real provider sandbox deliveries, administrator MFA end-to-end and database concurrency tests remain outstanding. Frontend lint/type-check and the production build are being rerun after the auth screens, Suspense boundaries and lint workflow paths were corrected; do not claim the current full build green until its CI job completes.
 
@@ -156,19 +156,19 @@ No existing migrations were rewritten. Run migrations in staging and verify roll
 
 ## Tests performed
 
-**Backend CI matrix:** [Run 51159465164 — commit b12f0b4](https://github.com/paabazaa/paabazaa/actions/runs/51159465164)
+**Backend CI matrix:** [Run 51160320969 — commit 9917a69](https://github.com/paabazaa/paabazaa/actions/runs/51160320969)
 
 - PHP 8.2: PASS
 - PHP 8.3: PASS
 - PHP 8.4: PASS
-- Test suite: **37 passed, 409 assertions per matrix job**.
+- Test suite: **38 passed, 414 assertions per matrix job**.
 
 Additional CI evidence:
 - Repository-history secret scan: PASS at commit `93bf7f7`.
 - Frontend source security scan: PASS (49 files scanned).
-- Frontend security source scan: PASS (49 source files scanned at commit `b12f0b4`). Lint/type-check passed on the previous completed frontend run; the latest workflow rerun is checking the newly added auth screens, search Suspense boundary and corrected lint file list.
+- Frontend security source scan: PASS (49 source files scanned); lint and TypeScript check: PASS; production build: PASS in [root CI run 51160681067](https://github.com/paabazaa/paabazaa/actions/runs/51160681067). The run also passed the Gitleaks repository-history scan. A subsequent small search-page dependency cleanup is pending its own follow-up run.
 - Production build: earlier failed because `Footer.tsx` read `new Date()` during prerender; replaced with a stable year to remove the prerender-time clock read. The rerun was still in progress at last inspection.
-- Latest branch commit `f17361b` updates the remediation report; the current source/workflow CI reruns are queued/pending.
+- Latest branch search dependency cleanup is pending follow-up CI; the preceding complete root CI run passed.
 
 Covered by the backend suite:
 - invalid Stripe and Paystack webhook signatures rejected;
