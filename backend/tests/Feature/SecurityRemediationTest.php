@@ -240,6 +240,7 @@ class SecurityRemediationTest extends TestCase
         Sanctum::actingAs($user);
         $response = $this->postJson('/api/subscriptions/' . $plan->id . '/subscribe', [
             'payment_method' => 'stripe',
+            'amount' => 0.01, // Client-supplied amount must never override the plan price.
         ])->assertOk();
 
         Http::assertSent(fn ($request) => $request->url() === 'https://api.stripe.com/v1/payment_intents'
