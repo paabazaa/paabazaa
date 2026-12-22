@@ -187,7 +187,9 @@ class UserController extends Controller
         if ($emailChanged) $user->email_verified_at = null;
         $user->fill($data);
         $user->save();
-        if ($roleChanged) $user->tokens()->delete();
+        if ($roleChanged || $emailChanged || (array_key_exists('is_active', $data) && !$data['is_active'])) {
+            $user->tokens()->delete();
+        }
         if ($emailChanged) $user->sendEmailVerificationNotification();
 
         return response()->json(['success' => true, 'message' => 'User updated', 'data' => $user->fresh(['role', 'profile'])]);
