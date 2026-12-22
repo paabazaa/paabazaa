@@ -33,7 +33,7 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(
             if (typeof ref === 'function') {
               ref(el);
             } else if (ref) {
-              ref.current = el;
+              (ref as { current: HTMLTextAreaElement | null }).current = el;
             }
           }}
           id={textareaId}
