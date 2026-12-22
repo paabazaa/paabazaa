@@ -88,6 +88,10 @@ class LessonController extends Controller
             ->whereIn('status', ['active', 'completed'])
             ->first();
 
+        if ($enrollment && !$enrollment->hasAccess()) {
+            $enrollment = null;
+        }
+
         if (!$enrollment && !$lesson->is_free_preview && !($user->isInstructor() && $course->instructor_id === $user->id) && !$user->isAdmin()) {
             return response()->json([
                 'success' => false,
@@ -157,7 +161,7 @@ class LessonController extends Controller
             ->where('status', 'active')
             ->first();
 
-        if (!$enrollment) {
+        if (!$enrollment || !$enrollment->hasAccess()) {
             return response()->json([
                 'success' => false,
                 'message' => 'Not enrolled in this course',
