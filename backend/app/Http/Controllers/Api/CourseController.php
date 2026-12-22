@@ -118,7 +118,7 @@ class CourseController extends Controller
 
     public function show(Course $course): JsonResponse
     {
-        if ($course->status !== 'published' && !$course->instructor_id === Auth::id() && !Auth::user()?->isAdmin()) {
+        if ($course->status !== 'published' && (!Auth::check() || ($course->instructor_id !== Auth::id() && !Auth::user()->isAdmin()))) {
             return response()->json([
                 'success' => false,
                 'message' => 'Course not found',
@@ -162,7 +162,7 @@ class CourseController extends Controller
 
     public function curriculum(Course $course): JsonResponse
     {
-        if ($course->status !== 'published' && !$course->instructor_id === Auth::id() && !Auth::user()?->isAdmin()) {
+        if ($course->status !== 'published' && (!Auth::check() || ($course->instructor_id !== Auth::id() && !Auth::user()->isAdmin()))) {
             return response()->json([
                 'success' => false,
                 'message' => 'Course not found',
