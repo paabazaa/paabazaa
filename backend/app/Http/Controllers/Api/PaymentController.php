@@ -208,6 +208,7 @@ class PaymentController extends Controller
                 'client_token' => $clientData['client_token'] ?? null,
                 'payment_intent' => $clientData['payment_intent'] ?? null,
                 'paystack_key' => $clientData['paystack_key'] ?? null,
+                'publishable_key' => $clientData['publishable_key'] ?? null,
                 'redirect_url' => $clientData['redirect_url'] ?? null,
             ],
         ]);
@@ -602,6 +603,28 @@ class PaymentController extends Controller
         return response()->json([
             'success' => true,
             'data' => $payment,
+        ]);
+    }
+
+    public function showByReference(Request $request, string $reference): JsonResponse
+    {
+        $payment = Payment::where('payment_reference', $reference)
+            ->where('user_id', $request->user()->id)
+            ->first();
+
+        if (!$payment) {
+            return response()->json(['success' => false, 'message' => 'Payment not found'], 404);
+        }
+
+        return response()->json([
+            'success' => true,
+            'data' => [
+                'payment_reference' => $payment->payment_reference,
+                'status' => $payment->status,
+                'amount' => $payment->amount,
+                'currency' => $payment->currency,
+                'paid_at' => $payment->paid_at,
+            ],
         ]);
     }
 
