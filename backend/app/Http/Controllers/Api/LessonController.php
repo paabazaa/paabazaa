@@ -441,7 +441,7 @@ class LessonController extends Controller
         }
 
         $validator = Validator::make($request->all(), [
-            'video' => 'required|file|mimes:mp4,mov,avi,mkv|max:2048000', // 2GB max
+            'video' => 'required|file|mimes:mp4,mov,avi,mkv|mimetypes:video/mp4,video/quicktime,video/x-msvideo,video/x-matroska|max:2048000', // 2GB max; validated by extension and detected MIME
             'provider' => 'required|in:mux,cloudflare,self',
         ]);
 
