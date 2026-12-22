@@ -217,7 +217,7 @@ class SecurityRemediationTest extends TestCase
 
         Http::assertSent(fn ($request) => $request->url() === 'https://api.stripe.com/v1/payment_intents'
             && (string) $request['amount'] === '2000'
-            && $request['metadata']['payment_reference'] !== '');
+            && $request['metadata[payment_reference]'] !== '');
 
         $this->assertDatabaseHas('payments', [
             'subscription_id' => $plan->id,
