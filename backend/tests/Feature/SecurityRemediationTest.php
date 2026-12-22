@@ -514,4 +514,19 @@ class SecurityRemediationTest extends TestCase
         $curriculum->assertJsonMissingPath('data.0.lessons.0.content');
     }
 
+
+    public function test_subscription_without_a_future_period_end_cannot_grant_access(): void
+    {
+        $subscription = new UserSubscription(['status' => 'active']);
+        $this->assertFalse($subscription->hasAccess());
+
+        $expiredTrial = new UserSubscription([
+            'status' => 'trialing',
+            'current_period_start' => now()->subDay(),
+            'current_period_end' => now()->addDays(10),
+            'trial_ends_at' => now()->subMinute(),
+        ]);
+        $this->assertFalse($expiredTrial->hasAccess());
+    }
+
 }
