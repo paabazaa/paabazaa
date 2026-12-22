@@ -375,7 +375,7 @@ class AiController extends Controller
     protected function callAiApi(string $prompt): string
     {
         if (strlen($prompt) > 30000) {
-            throw new \\InvalidArgumentException('AI prompt exceeds the permitted size.');
+            throw new \InvalidArgumentException('AI prompt exceeds the permitted size.');
         }
 
         $headers = [
