@@ -529,4 +529,64 @@ class SecurityRemediationTest extends TestCase
         $this->assertFalse($expiredTrial->hasAccess());
     }
 
+
+    public function test_full_refund_revokes_completed_course_enrollment(): void
+    {
+        $course = $this->createPublishedCourseWithPaidLesson();
+        $studentRole = Role::where('name', 'student')->firstOrFail();
+        $student = User::factory()->create(['role_id' => $studentRole->id]);
+        $enrollment = Enrollment::create([
+            'user_id' => $student->id,
+            'course_id' => $course->id,
+            'status' => 'completed',
+            'enrollment_type' => 'purchased',
+            'price_paid' => 99,
+            'currency' => 'USD',
+            'enrolled_at' => now()->subMonth(),
+            'completed_at' => now(),
+        ]);
+        Payment::create([
+            'payment_reference' => 'PAY_REFUND_' . uniqid(),
+            'user_id' => $student->id,
+            'course_id' => $course->id,
+            'type' => 'course_purchase',
+            'amount' => 99,
+            'currency' => 'USD',
+            'gateway' => 'stripe',
+            'gateway_transaction_id' => 'pi_course_refund',
+            'status' => 'completed',
+            'metadata' => [
+                'refund_requests' => [[
+                    'provider_refund_id' => 're_course_full_refund',
+                    'amount' => 99,
+                    'status' => 'pending',
+                ]],
+            ],
+        ]);
+
+        config(['services.stripe.webhook_secret' => 'stripe-refund-secret']);
+        $timestamp = time();
+        $payload = json_encode([
+            'type' => 'refund.updated',
+            'data' => ['object' => [
+                'id' => 're_course_full_refund',
+                'payment_intent' => 'pi_course_refund',
+                'status' => 'succeeded',
+                'amount' => 9900,
+                'currency' => 'usd',
+            ]],
+        ]);
+        $signature = hash_hmac('sha256', $timestamp . '.' . $payload, 'stripe-refund-secret');
+
+        $this->call('POST', '/api/payments/webhook/stripe', [], [], [], [
+            'CONTENT_TYPE' => 'application/json',
+            'HTTP_STRIPE_SIGNATURE' => 't=' . $timestamp . ',v1=' . $signature,
+        ], $payload)->assertOk();
+
+        $this->assertDatabaseHas('enrollments', [
+            'id' => $enrollment->id,
+            'status' => 'refunded',
+        ]);
+    }
+
 }
