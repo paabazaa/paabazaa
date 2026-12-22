@@ -85,24 +85,31 @@ class AssessmentController extends Controller
             ], 403);
         }
 
-        if (!$assessment->canAttempt($user)) {
+        $attempt = DB::transaction(function () use ($assessment, $user, $enrollment) {
+            $lockedAssessment = Assessment::whereKey($assessment->id)->lockForUpdate()->first();
+            if (!$lockedAssessment || !$lockedAssessment->canAttempt($user)) {
+                return null;
+            }
+
+            $attemptNumber = $lockedAssessment->userAttempts($user)->count() + 1;
+
+            return AssessmentAttempt::create([
+                'assessment_id' => $lockedAssessment->id,
+                'user_id' => $user->id,
+                'enrollment_id' => $enrollment->id,
+                'attempt_number' => $attemptNumber,
+                'status' => 'in_progress',
+                'started_at' => now(),
+                'max_score' => $lockedAssessment->questions()->sum('points'),
+            ]);
+        });
+
+        if (!$attempt) {
             return response()->json([
                 'success' => false,
                 'message' => 'No attempts remaining or assessment not available',
             ], 422);
         }
-
-        $attemptNumber = $assessment->userAttempts($user)->count() + 1;
-
-        $attempt = AssessmentAttempt::create([
-            'assessment_id' => $assessment->id,
-            'user_id' => $user->id,
-            'enrollment_id' => $enrollment->id,
-            'attempt_number' => $attemptNumber,
-            'status' => 'in_progress',
-            'started_at' => now(),
-            'max_score' => $assessment->questions()->sum('points'),
-        ]);
 
         $assessment->load('questions');
 
@@ -139,7 +146,7 @@ class AssessmentController extends Controller
         }
 
         $validator = Validator::make($request->all(), [
-            'answers' => 'required|array',
+            'answers' => 'required|array|max:100',
         ]);
 
         if ($validator->fails()) {
@@ -260,11 +267,11 @@ class AssessmentController extends Controller
             'course_id' => 'required|exists:courses,id',
             'lesson_id' => 'nullable|exists:lessons,id',
             'title' => 'required|string|max:255',
-            'description' => 'nullable|string',
+            'description' => 'nullable|string|max:5000',
             'type' => 'required|in:quiz,exam,assignment,project',
             'grading_type' => 'required|in:auto,manual,mixed',
-            'time_limit_minutes' => 'nullable|integer|min:1',
-            'max_attempts' => 'nullable|integer|min:0',
+            'time_limit_minutes' => 'nullable|integer|min:1|max:600',
+            'max_attempts' => 'nullable|integer|min:0|max:1000',
             'passing_score' => 'required|integer|min:0|max:100',
             'shuffle_questions' => 'boolean',
             'shuffle_answers' => 'boolean',
@@ -327,11 +334,11 @@ class AssessmentController extends Controller
 
         $validator = Validator::make($request->all(), [
             'title' => 'sometimes|string|max:255',
-            'description' => 'nullable|string',
+            'description' => 'nullable|string|max:5000',
             'type' => 'sometimes|in:quiz,exam,assignment,project',
             'grading_type' => 'sometimes|in:auto,manual,mixed',
-            'time_limit_minutes' => 'nullable|integer|min:1',
-            'max_attempts' => 'nullable|integer|min:0',
+            'time_limit_minutes' => 'nullable|integer|min:1|max:600',
+            'max_attempts' => 'nullable|integer|min:0|max:1000',
             'passing_score' => 'sometimes|integer|min:0|max:100',
             'shuffle_questions' => 'boolean',
             'shuffle_answers' => 'boolean',
@@ -391,11 +398,11 @@ class AssessmentController extends Controller
 
         $validator = Validator::make($request->all(), [
             'type' => 'required|in:multiple_choice,true_false,short_answer,essay,file_upload,matching,ordering',
-            'question_text' => 'required|string',
-            'options' => 'required_if:type,multiple_choice|nullable|array',
-            'correct_answer' => 'required|array',
-            'explanation' => 'nullable|string',
-            'points' => 'required|integer|min:1',
+            'question_text' => 'required|string|max:10000',
+            'options' => 'required_if:type,multiple_choice|nullable|array|max:20',
+            'correct_answer' => 'required|array|max:20',
+            'explanation' => 'nullable|string|max:10000',
+            'points' => 'required|integer|min:1|max:1000',
             'sort_order' => 'nullable|integer',
             'metadata' => 'nullable|array',
             'is_required' => 'boolean',
@@ -442,11 +449,11 @@ class AssessmentController extends Controller
 
         $validator = Validator::make($request->all(), [
             'type' => 'sometimes|in:multiple_choice,true_false,short_answer,essay,file_upload,matching,ordering',
-            'question_text' => 'sometimes|string',
-            'options' => 'nullable|array',
-            'correct_answer' => 'sometimes|array',
-            'explanation' => 'nullable|string',
-            'points' => 'sometimes|integer|min:1',
+            'question_text' => 'sometimes|string|max:10000',
+            'options' => 'nullable|array|max:20',
+            'correct_answer' => 'sometimes|array|max:20',
+            'explanation' => 'nullable|string|max:10000',
+            'points' => 'sometimes|integer|min:1|max:1000',
             'sort_order' => 'nullable|integer',
             'metadata' => 'nullable|array',
             'is_required' => 'boolean',
