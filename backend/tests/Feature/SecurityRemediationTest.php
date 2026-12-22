@@ -17,6 +17,7 @@ use App\Models\Subscription;
 use App\Models\Payment;
 use App\Models\AssessmentAttempt;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Auth\Notifications\VerifyEmail;
 use Laravel\Sanctum\Sanctum;
@@ -803,6 +804,35 @@ class SecurityRemediationTest extends TestCase
         Sanctum::actingAs($otherInstructor);
         $response = $this->getJson('/api/assessments/' . $assessment->id)->assertOk();
         $response->assertJsonMissingPath('data.assessment.questions.0.correct_answer');
+    }
+
+
+    public function test_admin_mfa_recovery_code_can_be_used_only_once(): void
+    {
+        $adminRole = Role::where('name', 'admin')->firstOrFail();
+        $recoveryCode = 'A1B2C3D4E5F6';
+        $admin = User::factory()->create([
+            'role_id' => $adminRole->id,
+            'is_active' => true,
+            'admin_mfa_enabled' => true,
+            'admin_mfa_secret' => 'JBSWY3DPEHPK3PXP',
+            'admin_mfa_recovery_codes' => [Hash::make($recoveryCode)],
+        ]);
+
+        $this->postJson('/api/auth/login', [
+            'email' => $admin->email,
+            'password' => 'password',
+            'recovery_code' => $recoveryCode,
+        ])->assertOk()
+            ->assertJsonMissingPath('data.user.admin_mfa_recovery_codes');
+
+        $this->assertSame([], $admin->fresh()->admin_mfa_recovery_codes);
+
+        $this->postJson('/api/auth/login', [
+            'email' => $admin->email,
+            'password' => 'password',
+            'recovery_code' => $recoveryCode,
+        ])->assertForbidden();
     }
 
 }
