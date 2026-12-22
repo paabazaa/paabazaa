@@ -731,7 +731,7 @@ class PaymentController extends Controller
                     ])->throw()->json();
 
                     if (empty($provider['id']) || !in_array($provider['status'] ?? '', ['pending', 'succeeded'], true)) {
-                        throw new \\RuntimeException('Stripe did not confirm refund creation.');
+                        throw new \RuntimeException('Stripe did not confirm refund creation.');
                     }
                 } else {
                     $secret = config('services.paystack.secret');
@@ -746,7 +746,7 @@ class PaymentController extends Controller
                     ])->throw()->json();
 
                     if (empty($provider['status']) || empty($provider['data']['id'])) {
-                        throw new \\RuntimeException('Paystack did not accept the refund request.');
+                        throw new \RuntimeException('Paystack did not accept the refund request.');
                     }
                 }
 
@@ -765,7 +765,7 @@ class PaymentController extends Controller
 
                 return ['payment' => $locked->fresh(), 'provider_status' => $provider['status'] ?? $provider['data']['status'] ?? 'pending'];
             });
-        } catch (\\Throwable $exception) {
+        } catch (\Throwable $exception) {
             Log::error('Provider refund initialization failed', [
                 'payment_reference' => $payment->payment_reference,
                 'gateway' => $payment->gateway,
