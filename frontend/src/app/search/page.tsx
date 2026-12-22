@@ -248,7 +248,9 @@ function SearchPageContent() {
     }
     fetchPopularSearches();
     fetchTrendingCourses();
-  }, [initialQuery, initialType, initialCategory, initialLevel, initialPriceType, initialSort, fetchResults]);
+    // Search is triggered by URL query/filter changes, not every keystroke.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialQuery, initialType, initialCategory, initialLevel, initialPriceType, initialSort]);
 
   useEffect(() => {
     if (query.length >= 2) {
