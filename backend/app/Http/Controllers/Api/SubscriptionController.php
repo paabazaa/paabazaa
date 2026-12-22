@@ -64,14 +64,17 @@ class SubscriptionController extends Controller
 
         if ((float) $subscription->price <= 0) {
             $now = now();
-            $periodEnd = $subscription->interval === 'year' ? $now->copy()->addYear() : $now->copy()->addMonth();
+            $trialing = $subscription->trial_days > 0;
+            $periodEnd = $trialing
+                ? $now->copy()->addDays($subscription->trial_days)
+                : ($subscription->interval === 'year' ? $now->copy()->addYear() : $now->copy()->addMonth());
             $userSubscription = UserSubscription::create([
                 'user_id' => $user->id,
                 'subscription_id' => $subscription->id,
-                'status' => $subscription->trial_days > 0 ? 'trialing' : 'active',
+                'status' => $trialing ? 'trialing' : 'active',
                 'current_period_start' => $now,
                 'current_period_end' => $periodEnd,
-                'trial_ends_at' => $subscription->trial_days > 0 ? $now->copy()->addDays($subscription->trial_days) : null,
+                'trial_ends_at' => $trialing ? $periodEnd : null,
             ]);
 
             return response()->json([
