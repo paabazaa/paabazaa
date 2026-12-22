@@ -708,7 +708,7 @@ class PaymentController extends Controller
         } elseif ($payment->subscription_id) {
             $subscription = Subscription::find($payment->subscription_id);
             if (!$subscription) {
-                throw new \\RuntimeException('The purchased subscription plan no longer exists.');
+                throw new \RuntimeException('The purchased subscription plan no longer exists.');
             }
 
             $periodStart = now();
