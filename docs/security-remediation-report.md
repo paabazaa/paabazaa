@@ -10,7 +10,7 @@
 
 The existing Next.js 16 / Laravel 12 application was retained. Targeted changes address registration verification bypass, lesson HTML injection, draft-course and assessment access, payment initialization and webhook trust, coupon eligibility/race conditions, AI input boundaries, public instructor email exposure, API throttling, token lifetime and CORS configuration.
 
-At commit `93bf7f765afc17899b0f9836ebfc4fc61b4b7cac`, the backend CI matrix passed on PHP 8.2, 8.3 and 8.4: **31 tests passed, 387 assertions per matrix job**. The suite now covers provider checkout/webhook test flows, unsigned verification links, coupon scope, unpublished lesson/assessment access, expired subscription access, answer-key disclosure and instructor ownership of assessment results. GitHub's repository-history secret scan also passed; the frontend source security scan passed across 41 files. The branch also revokes API tokens before administrator account deletion and defaults session cookies to Secure in production. CI for the newest commits is running.
+At commit `b12f0b490fe51ae632b20cc718b70f5203503880`, the backend CI matrix passed on PHP 8.2, 8.3 and 8.4: **37 tests passed, 409 assertions per matrix job**. The suite now covers provider checkout/webhook test flows, unsigned verification links, coupon scope, unpublished lesson/assessment access, expired subscription access, answer-key disclosure and instructor ownership of assessment results. GitHub's repository-history secret scan also passed; the frontend source security scan passed across 41 files. The branch also revokes API tokens before administrator account deletion, defaults session cookies to Secure in production, adds login/register/MFA screens, and adds a Suspense boundary for search query parameters. The latest frontend build and full CI are still pending.
 
 **Production decision: NO-GO.** Real provider sandbox deliveries, administrator MFA end-to-end and database concurrency tests remain outstanding. Frontend type-check/lint passed; the production build was rerun after fixing a prerender issue and was still in progress at the last check.
 
@@ -156,26 +156,26 @@ No existing migrations were rewritten. Run migrations in staging and verify roll
 
 ## Tests performed
 
-**Backend CI matrix:** [Run 51155446849 — commit 93bf7f7](https://github.com/paabazaa/paabazaa/actions/runs/51155446849)
+**Backend CI matrix:** [Run 51159465164 — commit b12f0b4](https://github.com/paabazaa/paabazaa/actions/runs/51159465164)
 
 - PHP 8.2: PASS
 - PHP 8.3: PASS
 - PHP 8.4: PASS
-- Test suite: **32 passed, 391 assertions per matrix job** at commit `c325b034be7550d6b77afb7d923be6ea2a89f5ca`.
+- Test suite: **37 passed, 409 assertions per matrix job**.
 
 Additional CI evidence:
 - Repository-history secret scan: PASS at commit `93bf7f7`.
 - Frontend source security scan: PASS (41 files).
-- Frontend security scan (41 source files), lint and TypeScript check: PASS at commit `70f84850f533d158dff031b02810fbb21e25f91a`.
+- Frontend security source scan: PASS (49 source files scanned at commit `b12f0b4`). Lint/type-check passed on the previous completed frontend run; the latest workflow rerun is checking the newly added auth screens, search Suspense boundary and corrected lint file list.
 - Production build: earlier failed because `Footer.tsx` read `new Date()` during prerender; replaced with a stable year to remove the prerender-time clock read. The rerun was still in progress at last inspection.
 - Latest branch commit `0587a2a` adds token revocation before admin deletion; its CI run is queued/pending.
 
 Covered by the backend suite:
 - invalid Stripe and Paystack webhook signatures rejected;
-- test-mode Stripe and Paystack checkout/webhook flows call provider endpoints and require server-side verification;
+- test-mode Stripe and Paystack checkout/webhook flows call provider endpoints and require server-side verification; client-supplied amount is ignored; mismatched Stripe/Paystack amounts do not fulfill payments; duplicate webhook delivery does not duplicate subscription entitlements;
 - unsigned email verification URL rejected; registration does not issue a token; email change revokes tokens; unknown password-reset email receives generic response;
-- administrator setup route authentication, MFA gate, legacy wildcard-token denial and admin-access ability checks;
-- coupon scope cannot cross course/learning-path types;
+- administrator setup route authentication, MFA gate, legacy wildcard-token denial, admin-access ability checks, stable unconfirmed MFA setup secrets, single-use recovery codes, and no recovery-code consumption before email verification;
+- coupon scope cannot cross course/learning-path types; pending checkouts reserve global and per-user coupon capacity;
 - public course detail/curriculum do not expose paid lesson content;
 - unpublished free-preview lesson cannot be accessed;
 - enrolled student cannot view/start unpublished assessment;
