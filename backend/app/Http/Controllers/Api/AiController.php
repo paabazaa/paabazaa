@@ -58,7 +58,7 @@ class AiController extends Controller
                 array_column($completedCourses, 'id'),
                 array_column($inProgressCourses, 'id')
             ))
-            ->with('category', 'instructor')
+            ->with('category')
             ->limit(50)
             ->get()
             ->toArray();
