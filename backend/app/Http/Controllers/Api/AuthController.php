@@ -105,6 +105,7 @@ class AuthController extends Controller
         }
 
         if (!$user->hasVerifiedEmail()) {
+            Auth::logout();
             return response()->json([
                 'success' => false,
                 'message' => 'Please verify your email address',
@@ -392,6 +393,13 @@ class AuthController extends Controller
         $user = $request->user();
         if (!$user->isAdmin()) {
             return response()->json(['success' => false, 'message' => 'Forbidden'], 403);
+        }
+
+        if ($user->admin_mfa_enabled) {
+            $validator = Validator::make($request->all(), ['current_otp' => 'required|digits:6']);
+            if ($validator->fails() || !$this->verifyTotp((string) $user->admin_mfa_secret, (string) $request->input('current_otp'))) {
+                return response()->json(['success' => false, 'message' => 'Current authenticator code is required to rotate MFA'], 422);
+            }
         }
 
         $secret = $this->base32Encode(random_bytes(20));
