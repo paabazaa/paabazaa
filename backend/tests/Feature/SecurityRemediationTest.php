@@ -587,4 +587,83 @@ class SecurityRemediationTest extends TestCase
         ]);
     }
 
+
+    public function test_paystack_subscription_is_activated_only_after_server_verification(): void
+    {
+        config([
+            'services.paystack.secret' => 'paystack-test-secret',
+            'services.paystack.public_key' => 'pk_test_public',
+            'app.frontend_url' => 'https://learning.example',
+        ]);
+
+        Http::fake([
+            'https://api.paystack.co/transaction/initialize' => Http::response([
+                'status' => true,
+                'data' => ['authorization_url' => 'https://checkout.paystack.test/session'],
+            ], 200),
+            'https://api.paystack.co/transaction/verify/*' => Http::response([
+                'status' => true,
+                'data' => [
+                    'status' => 'success',
+                    'reference' => 'PAYSTACK_SUBSCRIPTION_REFERENCE',
+                    'amount' => 3000,
+                    'currency' => 'USD',
+                    'id' => 987654,
+                ],
+            ], 200),
+        ]);
+
+        $role = Role::where('name', 'student')->firstOrFail();
+        $user = User::factory()->create(['role_id' => $role->id, 'is_active' => true]);
+        $plan = Subscription::create([
+            'name' => 'Paystack Monthly',
+            'slug' => 'paystack-monthly-' . uniqid(),
+            'interval' => 'month',
+            'price' => 30,
+            'currency' => 'USD',
+            'is_active' => true,
+        ]);
+
+        Sanctum::actingAs($user);
+        $response = $this->postJson('/api/subscriptions/' . $plan->id . '/subscribe', [
+            'payment_method' => 'paystack',
+        ])->assertOk();
+        $reference = $response->json('data.payment.payment_reference');
+
+        Http::fake([
+            'https://api.paystack.co/transaction/verify/' . $reference => Http::response([
+                'status' => true,
+                'data' => [
+                    'status' => 'success',
+                    'reference' => $reference,
+                    'amount' => 3000,
+                    'currency' => 'USD',
+                    'id' => 987654,
+                ],
+            ], 200),
+        ]);
+
+        $payload = json_encode([
+            'event' => 'charge.success',
+            'data' => ['reference' => $reference, 'status' => 'success'],
+        ]);
+        $signature = hash_hmac('sha512', $payload, 'paystack-test-secret');
+
+        $this->call('POST', '/api/payments/webhook/paystack', [], [], [], [
+            'CONTENT_TYPE' => 'application/json',
+            'HTTP_X_PAYSTACK_SIGNATURE' => $signature,
+        ], $payload)->assertOk();
+
+        $this->assertDatabaseHas('payments', [
+            'payment_reference' => $reference,
+            'status' => 'completed',
+            'gateway_transaction_id' => '987654',
+        ]);
+        $this->assertDatabaseHas('user_subscriptions', [
+            'user_id' => $user->id,
+            'subscription_id' => $plan->id,
+            'status' => 'active',
+        ]);
+    }
+
 }
