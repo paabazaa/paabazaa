@@ -159,7 +159,17 @@ export function PaymentForm({
       }
 
       if (result.paymentIntent?.status === 'succeeded') {
-        onSuccess(paymentReference);
+        // The browser result is not authoritative; only the server's webhook-verified status may trigger success.
+        try {
+          const verification = await api.get<{ status: string }>(
+            `/payments/by-reference/${encodeURIComponent(paymentReference)}`,
+          );
+          if (verification.data?.status === 'completed') {
+            onSuccess(paymentReference);
+          }
+        } catch {
+          // The callback page continues polling the server until the webhook is processed.
+        }
       }
       window.location.assign(returnUrl.toString());
     } catch (err) {
