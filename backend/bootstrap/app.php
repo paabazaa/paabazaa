@@ -14,6 +14,8 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->alias([
             'role' => \App\Http\Middleware\CheckRole::class,
+            'admin.mfa' => \App\Http\Middleware\RequireAdminMfa::class,
+            'admin.mfa.setup' => \App\Http\Middleware\AllowAdminMfaSetup::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
