@@ -8,11 +8,11 @@
 
 ## Executive summary
 
-The existing Next.js 16 / Laravel 12 application was retained. Targeted changes address registration verification bypass, lesson HTML injection, draft-course access, payment initialization and webhook trust, coupon eligibility/race conditions, AI input boundaries, public instructor email exposure, API throttling, token lifetime and CORS configuration.
+The existing Next.js 16 / Laravel 12 application was retained. Targeted changes address registration verification bypass, lesson HTML injection, draft-course and assessment access, payment initialization and webhook trust, coupon eligibility/race conditions, AI input boundaries, public instructor email exposure, API throttling, token lifetime and CORS configuration.
 
-The backend CI matrix passed on PHP 8.2, 8.3 and 8.4 at head commit `1db77e8d51b39c4a9128e1c55105e0fa8f61ea89`: **7 tests passed, 9 assertions**. The tests cover invalid Stripe/Paystack signatures, unsigned email verification links, unauthenticated MFA setup and coupon purchase-scope isolation. They do not yet prove successful provider payments or all authorization cases.
+At commit `93bf7f765afc17899b0f9836ebfc4fc61b4b7cac`, the backend CI matrix passed on PHP 8.2, 8.3 and 8.4: **31 tests passed, 387 assertions per matrix job**. The suite now covers provider checkout/webhook test flows, unsigned verification links, coupon scope, unpublished lesson/assessment access, expired subscription access, answer-key disclosure and instructor ownership of assessment results. GitHub's repository-history secret scan also passed; the frontend source security scan passed across 41 files. The latest branch commit additionally revokes API tokens before administrator account deletion; CI for that latest commit is still pending.
 
-**Production decision: NO-GO.** Critical payment success/refund/fulfillment paths and mandatory administrator MFA need end-to-end verification. The root CI/frontend and deployment workflows are not confirmed green.
+**Production decision: NO-GO.** Real provider sandbox deliveries, administrator MFA end-to-end and database concurrency tests remain outstanding. Frontend type-check/lint passed; the production build was rerun after fixing a prerender issue and was still in progress at the last check.
 
 ## Reassessment of the 14 original categories
 
@@ -20,7 +20,7 @@ The backend CI matrix passed on PHP 8.2, 8.3 and 8.4 at head commit `1db77e8d51b
 |---|---|---|---|
 | 1 | Administrator access | PASS; some routes not verified | PARTIAL |
 | 2 | IDOR / draft-course access | PASS with draft-course leak (Medium) | PARTIAL |
-| 3 | Browser-exposed secrets | PASS; low note | PASS in reviewed files; full scan pending |
+| 3 | Browser-exposed secrets | PASS; low note | PASS — automated source scan passed for 41 frontend files; history scan passed |
 | 4 | Price tampering | PASS | PASS by source inspection |
 | 5 | Invalid quantities | N/A; low note | N/A for commerce quantities; progress bounds added |
 | 6 | Fake payment | FAIL; Critical, dormant | PARTIAL — provider flow implemented; success path not independently tested |
@@ -28,9 +28,9 @@ The backend CI matrix passed on PHP 8.2, 8.3 and 8.4 at head commit `1db77e8d51b
 | 8 | Mass assignment / role escalation | PASS; low note | PASS by prior audit; full regression sweep pending |
 | 9 | Login, reset and verification | FAIL; High | PARTIAL — key bypasses addressed; complete auth lifecycle tests pending |
 | 10 | AI prompt injection / limits | PASS but no limits; Medium | PARTIAL — safeguards and limits added; adversarial tests pending |
-| 11 | XSS | FAIL; High | PARTIAL — confirmed lesson sink removed; repository-wide scan pending |
+| 11 | XSS | FAIL; High | PARTIAL — lesson sink removed; 41-file frontend source scan passed, server-rendering review still required |
 | 12 | Unrestricted file uploads | PASS; low note | NOT VERIFIED in this remediation |
-| 13 | Secrets in .env / Git history | PASS | NOT VERIFIED by a full history scan |
+| 13 | Secrets in .env / Git history | PASS | PASS for GitHub history scan at commit 93bf7f7; rotate any discovered historical credentials and rescan after future changes |
 | 14 | SQL injection | PASS | PASS by prior audit; full regression sweep pending |
 
 ### Detailed findings
@@ -40,7 +40,7 @@ The backend CI matrix passed on PHP 8.2, 8.3 and 8.4 at head commit `1db77e8d51b
 
 **Files:** `backend/bootstrap/app.php`, `backend/app/Http/Middleware/CheckRole.php` (reviewed, unchanged), `backend/routes/api.php`, `backend/app/Http/Controllers/Api/AuthController.php`, `backend/app/Models/User.php`, new MFA migration.
 
-**Remaining:** MFA is not mandatory for every administrator by default. Positive tests for administrator login, role denial, MFA enrollment, valid/invalid TOTP, recovery and lockout are required.
+**Remaining:** Admin API routes require the MFA-enabled account flag and a token with the dedicated `admin:access` ability; legacy wildcard tokens are rejected. Login issues a restricted `mfa:setup` token until enrollment is confirmed. Full end-to-end tests for valid/invalid TOTP login, recovery, lockout and MFA rotation are still required. No recovery-code workflow is implemented, so administrators need an operational recovery procedure.
 
 #### 2. IDOR and draft-course access — PARTIAL
 **Root cause:** The unpublished-course ownership condition used an invalid negation/comparison expression. Lesson endpoints also needed explicit unpublished-course checks.
@@ -49,14 +49,18 @@ The backend CI matrix passed on PHP 8.2, 8.3 and 8.4 at head commit `1db77e8d51b
 
 **Files:** `backend/app/Http/Controllers/Api/CourseController.php`, `backend/app/Http/Controllers/Api/LessonController.php`.
 
-**Remaining:** Object-level authorization still needs a full endpoint-by-endpoint test across forums, learning paths, assessments, profiles and instructor resources.
+**Additional corrections:** Direct access to unpublished free-preview lessons is blocked; learner access to unpublished/unavailable assessments is blocked; paid course lesson payloads are hidden unless the viewer is the course owner/admin or has a valid, unexpired enrollment; assessment answer keys are hidden from instructors who are merely enrolled in another instructor's course. Assessment result access is restricted to the attempt owner, owning instructor or administrator. Administrator account deletion now revokes personal access tokens first.
+
+**Files:** `backend/app/Http/Controllers/Api/CourseController.php`, `LessonController.php`, `AssessmentController.php`, `UserController.php`, and `backend/tests/Feature/SecurityRemediationTest.php`.
+
+**Remaining:** Object-level authorization still needs a full endpoint-by-endpoint test across forums, learning paths, certificates, profiles and instructor resources.
 
 #### 3. Browser-exposed secrets — PASS in reviewed files
 **Review:** Inspected the API client, lesson page, admin/AI/course/instructor-related frontend files and payment component for common credential patterns. The API base URL is public configuration; provider keys are configured server-side.
 
 **Files:** `frontend/src/lib/api.ts` and inspected frontend source files; `backend/config/services.php`.
 
-**Remaining:** This was not a complete automated scan of every frontend file or built asset.
+**Validation:** The CI source scan passed across 41 frontend source files and a repository-history credential scan passed at commit `93bf7f7`. **Remaining:** Confirm deployment artifacts, environment variables, hosting logs and external CI secrets; automated scans cannot prove secrets are absent from every external system.
 
 #### 4. Price tampering — PASS by source inspection
 **Evidence:** Checkout obtains course prices from server-side course records and learning-path price from server-side course totals. Client-supplied amount is not used as the payment amount.
@@ -79,9 +83,9 @@ No inventory/cart quantity flow was identified in the reviewed checkout path. Le
 
 **Files:** `backend/app/Http/Controllers/Api/PaymentController.php`, `backend/config/services.php`, `backend/.env.example`.
 
-**Tests:** Invalid Stripe and Paystack signatures return unauthorized. No live/test-mode successful charge, duplicate webhook, refund or end-to-end fulfillment test has been completed.
+**Tests:** Invalid Stripe and Paystack signatures are rejected. Automated tests exercise Stripe PaymentIntent initialization, signed Stripe webhook fulfillment, Paystack transaction initialization and server-side verification using HTTP test doubles. These test doubles exercise the application/provider boundary; they are not used by production code. Provider sandbox credentials and actual provider-delivered webhook events have not been independently exercised.
 
-**Remaining:** Configure test credentials and independently test successful/failed payments, amount mismatch, currency mismatch, duplicate/replayed webhooks, delayed events, refunds and fulfillment idempotency. Do not enable production payments yet.
+**Remaining:** Configure real Stripe/Paystack sandbox credentials and independently test successful/failed payments, amount mismatch, currency mismatch, duplicate/replayed webhooks, delayed events, partial/full refunds and fulfillment idempotency. Do not enable production payments yet.
 
 #### 7. Coupon abuse — PARTIAL, Medium
 **Root cause:** Invalid/inapplicable coupons could be silently ignored; coupon scope did not distinguish course and learning-path identifiers; checkout did not reserve coupon capacity atomically.
@@ -90,7 +94,7 @@ No inventory/cart quantity flow was identified in the reviewed checkout path. Le
 
 **Files:** `backend/app/Models/Coupon.php`, `backend/app/Http/Controllers/Api/PaymentController.php`, new coupon usage migration, `backend/tests/Feature/SecurityRemediationTest.php`.
 
-**Tests:** Course vs learning-path scope isolation. Concurrent multi-process redemption and production database locking still need explicit tests.
+**Tests:** Course vs learning-path scope isolation and checkout/payment reservation paths are covered. Concurrent multi-process redemption and production database locking still need explicit tests. Abandoned pending payments may continue reserving coupon capacity until their payment state is reconciled; implement a provider-safe expiry/reconciliation policy before production.
 
 #### 8. Mass assignment / role escalation — PASS by prior audit
 The prior audit reported allowlisted model fields. No broad mass-assignment relaxation was introduced. The User model hides the administrator MFA secret.
@@ -124,16 +128,16 @@ The prior audit reported allowlisted model fields. No broad mass-assignment rela
 
 **File:** `frontend/src/app/learn/[courseSlug]/[lessonSlug]/page.tsx`.
 
-**Remaining:** Scan all frontend and backend HTML rendering sinks, including forums, comments, profiles, instructor content, assessment explanations and markdown/rendering libraries.
+**Validation:** The frontend security source scan passed across 41 files and found no remaining configured dangerous DOM sinks. **Remaining:** Review any server-side templates, markdown/HTML rendering plugins, externally hosted content and browser runtime behavior; do not enable raw HTML rendering without a vetted sanitizer and regression tests.
 
-#### 12. Unrestricted file uploads — NOT VERIFIED
-The original audit marked this PASS with a low note. No comprehensive upload re-test was completed in this remediation. Verify MIME/content sniffing, size limits, extension allowlists, storage outside executable web roots, malware scanning where appropriate and authorization.
+#### 12. Unrestricted file uploads — PARTIAL / NOT FULLY VERIFIED
+Avatar upload requires an image, an extension allowlist and a 2 MB limit. Video upload checks both allowed extensions and detected MIME types, and requires an authorized course instructor/admin; it currently allows files up to 2 GB and is rate-limited. The provider upload helper remains a placeholder rather than a completed Mux/Cloudflare/S3 integration. Verify actual storage behavior, storage outside executable web roots, malware scanning where appropriate, request/body limits at the proxy, quotas and cleanup. Do not treat the placeholder provider helper as production upload security.
 
 #### 13. Secrets in .env / Git history — NOT VERIFIED
 The original audit marked this PASS. Environment example values were hardened and provider keys are documented as server-side secrets, but no complete repository-history secret scan was run. Rotate any real key found in history; deleting a file in a later commit does not remove prior exposure.
 
-#### 14. SQL injection — PASS by prior audit
-The original audit found parameterized Eloquent/query-builder usage. No raw SQL injection finding was confirmed in the reviewed remediation scope. A repository-wide scan of raw SQL, dynamic order clauses and user-controlled identifiers remains required.
+#### 14. SQL injection — PASS by prior audit; current exhaustive scan pending
+The original audit found parameterized Eloquent/query-builder usage. No raw SQL injection finding was confirmed in the reviewed remediation scope. A complete current scan of raw SQL, dynamic order clauses and user-controlled identifiers has not been independently completed; keep this category open for final verification.
 
 ## Database changes
 
@@ -145,27 +149,41 @@ No existing migrations were rewritten. Run migrations in staging and verify roll
 
 ## Tests performed
 
-**GitHub Actions run:** [Backend Tests — PHP 8.2/8.3/8.4](https://github.com/paabazaa/paabazaa/actions/runs/51099439371)
+**Backend CI matrix:** [Run 51155446849 — commit 93bf7f7](https://github.com/paabazaa/paabazaa/actions/runs/51155446849)
 
 - PHP 8.2: PASS
 - PHP 8.3: PASS
 - PHP 8.4: PASS
-- Test suite: 7 passed, 9 assertions per matrix job.
+- Test suite: **31 passed, 387 assertions per matrix job.**
 
-Covered:
-- invalid Stripe webhook signature rejected;
-- invalid Paystack webhook signature rejected;
-- unsigned email verification URL rejected;
-- unauthenticated administrator MFA setup rejected;
-- coupon scope cannot cross course/learning-path types.
+Additional CI evidence:
+- Repository-history secret scan: PASS at commit `93bf7f7`.
+- Frontend source security scan: PASS (41 files).
+- Frontend lint and TypeScript check: PASS at commit `8d20ac8`.
+- Production build: earlier failed because `Footer.tsx` read `new Date()` during prerender; replaced with a stable year to remove the prerender-time clock read. The rerun was still in progress at last inspection.
+- Latest branch commit `0587a2a` adds token revocation before admin deletion; its CI run is queued/pending.
 
-Not covered:
-- successful provider payments and refunds;
-- real webhook retries/replay and duplicate fulfillment;
-- parallel coupon redemption under MySQL/PostgreSQL;
-- complete auth lifecycle and administrator MFA success/recovery;
-- full IDOR, XSS, upload, secrets and SQL-injection sweeps;
-- frontend lint, type-check and production build.
+Covered by the backend suite:
+- invalid Stripe and Paystack webhook signatures rejected;
+- test-mode Stripe and Paystack checkout/webhook flows call provider endpoints and require server-side verification;
+- unsigned email verification URL rejected; registration does not issue a token; email change revokes tokens; unknown password-reset email receives generic response;
+- administrator setup route authentication, MFA gate, legacy wildcard-token denial and admin-access ability checks;
+- coupon scope cannot cross course/learning-path types;
+- public course detail/curriculum do not expose paid lesson content;
+- unpublished free-preview lesson cannot be accessed;
+- enrolled student cannot view/start unpublished assessment;
+- non-owning instructor enrolled as a student cannot see assessment answer keys;
+- instructor cannot access another instructor's assessment results;
+- expired subscription and refunded enrollment cannot grant course access;
+- full refund revokes completed course enrollment.
+
+Not independently verified:
+- actual Stripe/Paystack sandbox transactions and real provider-delivered webhook retries/replay;
+- parallel coupon redemption under MySQL/PostgreSQL and abandoned checkout reconciliation;
+- full administrator TOTP success/recovery/lockout lifecycle;
+- upload provider integration, storage isolation and malware/quotas;
+- complete server-side XSS and SQL-injection sweeps;
+- production environment settings, mail delivery, TLS, database backups and deployment hardening.
 
 ## Final security decision
 
