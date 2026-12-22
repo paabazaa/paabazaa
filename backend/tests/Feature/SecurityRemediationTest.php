@@ -362,4 +362,82 @@ class SecurityRemediationTest extends TestCase
             ->assertOk();
     }
 
+
+    public function test_refunded_paid_enrollment_cannot_be_reactivated_without_new_payment(): void
+    {
+        $course = $this->createPublishedCourseWithPaidLesson();
+        $studentRole = Role::where('name', 'student')->firstOrFail();
+        $student = User::factory()->create(['role_id' => $studentRole->id]);
+        $enrollment = Enrollment::create([
+            'user_id' => $student->id,
+            'course_id' => $course->id,
+            'status' => 'refunded',
+            'enrollment_type' => 'purchased',
+            'price_paid' => 99,
+            'currency' => 'USD',
+            'enrolled_at' => now(),
+        ]);
+
+        Sanctum::actingAs($student);
+        $this->postJson('/api/courses/' . $course->id . '/enroll')->assertStatus(402);
+
+        $this->assertDatabaseHas('enrollments', [
+            'id' => $enrollment->id,
+            'status' => 'refunded',
+        ]);
+    }
+
+    public function test_verified_repurchase_reactivates_a_refunded_course_enrollment(): void
+    {
+        $course = $this->createPublishedCourseWithPaidLesson();
+        $studentRole = Role::where('name', 'student')->firstOrFail();
+        $student = User::factory()->create(['role_id' => $studentRole->id]);
+        $enrollment = Enrollment::create([
+            'user_id' => $student->id,
+            'course_id' => $course->id,
+            'status' => 'refunded',
+            'enrollment_type' => 'purchased',
+            'price_paid' => 99,
+            'currency' => 'USD',
+            'enrolled_at' => now(),
+        ]);
+        $reference = 'PAY_REPURCHASE_' . uniqid();
+        Payment::create([
+            'payment_reference' => $reference,
+            'user_id' => $student->id,
+            'course_id' => $course->id,
+            'type' => 'course_purchase',
+            'amount' => 99,
+            'currency' => 'USD',
+            'gateway' => 'stripe',
+            'gateway_transaction_id' => 'pi_repurchase_verified',
+            'status' => 'pending',
+        ]);
+
+        config(['services.stripe.webhook_secret' => 'stripe-repurchase-secret']);
+        $timestamp = time();
+        $payload = json_encode([
+            'type' => 'payment_intent.succeeded',
+            'data' => ['object' => [
+                'id' => 'pi_repurchase_verified',
+                'status' => 'succeeded',
+                'amount_received' => 9900,
+                'currency' => 'usd',
+                'metadata' => ['payment_reference' => $reference],
+            ]],
+        ]);
+        $signature = hash_hmac('sha256', $timestamp . '.' . $payload, 'stripe-repurchase-secret');
+
+        $this->call('POST', '/api/payments/webhook/stripe', [], [], [], [
+            'CONTENT_TYPE' => 'application/json',
+            'HTTP_STRIPE_SIGNATURE' => 't=' . $timestamp . ',v1=' . $signature,
+        ], $payload)->assertOk();
+
+        $this->assertDatabaseHas('enrollments', [
+            'id' => $enrollment->id,
+            'status' => 'active',
+            'enrollment_type' => 'purchased',
+        ]);
+    }
+
 }
