@@ -209,7 +209,7 @@ class AiController extends Controller
     {
         $validator = Validator::make($request->all(), [
             'topic' => 'required|string|max:500',
-            'course_id' => 'nullable|exists:courses,id',
+            'course_id' => 'nullable|exists:courses,id|required_with:lesson_id',
             'lesson_id' => 'nullable|exists:lessons,id',
             'question_type' => 'nullable|in:multiple_choice,true_false,short_answer',
             'count' => 'nullable|integer|min:1|max:10',
@@ -234,14 +234,35 @@ class AiController extends Controller
         $context = '';
         if ($request->course_id) {
             $course = Course::with('modules.lessons')->find($request->course_id);
-            if ($course) {
-                $context = "Course: {$course->title}\nDescription: {$course->description}\n";
-                if ($request->lesson_id) {
-                    $lesson = $course->lessons()->find($request->lesson_id);
-                    if ($lesson) {
-                        $context .= "Lesson: {$lesson->title}\nContent: {$lesson->content}\n";
-                    }
+            $user = Auth::user();
+
+            if (!$course || ($course->status !== 'published'
+                && $course->instructor_id !== $user->id && !$user->isAdmin())) {
+                return response()->json(['success' => false, 'message' => 'Course not found'], 404);
+            }
+
+            $context = "Course: {$course->title}\nDescription: {$course->description}\n";
+
+            if ($request->lesson_id) {
+                $lesson = Lesson::whereHas('module', fn ($query) => $query->where('course_id', $course->id))
+                    ->find($request->lesson_id);
+
+                if (!$lesson) {
+                    return response()->json(['success' => false, 'message' => 'Lesson not found in this course'], 404);
                 }
+
+                $enrolled = Enrollment::where('user_id', $user->id)
+                    ->where('course_id', $course->id)
+                    ->whereIn('status', ['active', 'completed'])
+                    ->exists();
+                $canAccessLesson = $lesson->is_free_preview || $enrolled
+                    || $course->instructor_id === $user->id || $user->isAdmin();
+
+                if (!$canAccessLesson) {
+                    return response()->json(['success' => false, 'message' => 'Enrollment required to use this lesson as AI context'], 403);
+                }
+
+                $context .= "Lesson: {$lesson->title}\nContent: {$lesson->content}\n";
             }
         }
 
