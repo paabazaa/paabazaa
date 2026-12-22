@@ -662,11 +662,12 @@ class PaymentController extends Controller
                 'user_id' => $payment->user_id,
                 'learning_path_id' => $payment->learning_path_id,
             ]);
-            $enrollment->update([
+            $enrollment->fill([
                 'status' => 'active',
                 'enrolled_at' => now(),
                 'started_at' => now(),
             ]);
+            $enrollment->save();
 
             // Enroll in all courses in the path and remember only newly-created records for refunds.
             $courseIds = $payment->learningPath->courses()->where('courses.status', 'published')->pluck('id');
