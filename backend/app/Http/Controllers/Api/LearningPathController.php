@@ -19,8 +19,8 @@ class LearningPathController extends Controller
     public function index(Request $request): JsonResponse
     {
         $query = LearningPath::published()
-            ->withCount(['courses', 'enrollments'])
-            ->with(['courses:id,title,slug,thumbnail,level,status']);
+            ->withCount(['courses' => fn ($query) => $query->where('courses.status', 'published'), 'enrollments'])
+            ->with(['courses' => fn ($query) => $query->where('courses.status', 'published')->select('courses.id', 'title', 'slug', 'thumbnail', 'level', 'status')]);
 
         if ($request->filled('q')) {
             $term = trim((string) $request->input('q'));
@@ -38,8 +38,8 @@ class LearningPathController extends Controller
     public function featured(): JsonResponse
     {
         $paths = LearningPath::featured()
-            ->withCount(['courses', 'enrollments'])
-            ->with(['courses:id,title,slug,thumbnail,level,status'])
+            ->withCount(['courses' => fn ($query) => $query->where('courses.status', 'published'), 'enrollments'])
+            ->with(['courses' => fn ($query) => $query->where('courses.status', 'published')->select('courses.id', 'title', 'slug', 'thumbnail', 'level', 'status')])
             ->latest('published_at')
             ->limit(8)
             ->get();
@@ -53,8 +53,15 @@ class LearningPathController extends Controller
             return response()->json(['success' => false, 'message' => 'Learning path not found'], 404);
         }
 
-        $learningPath->load(['courses:id,title,slug,thumbnail,level,status,price,currency,short_description']);
-        $learningPath->loadCount(['courses', 'enrollments']);
+        $courseQuery = $learningPath->courses();
+        if ($learningPath->status === 'published' && !Auth::user()?->isAdmin()) {
+            $courseQuery->where('courses.status', 'published');
+        }
+        $learningPath->setRelation('courses', $courseQuery->get([
+            'courses.id', 'title', 'slug', 'thumbnail', 'level', 'status', 'price', 'currency', 'short_description',
+        ]));
+        $learningPath->setAttribute('courses_count', $learningPath->courses->count());
+        $learningPath->loadCount('enrollments');
 
         return response()->json(['success' => true, 'data' => $learningPath]);
     }
