@@ -679,8 +679,8 @@ class PaymentController extends Controller
     public function refund(Request $request, Payment $payment): JsonResponse
     {
         $validator = Validator::make($request->all(), [
-            'reason' => 'required|string',
-            'amount' => 'nullable|numeric|min:0|max:' . $payment->amount,
+            'reason' => 'required|string|max:500',
+            'amount' => 'nullable|numeric|gt:0',
         ]);
 
         if ($validator->fails()) {
@@ -691,41 +691,104 @@ class PaymentController extends Controller
             ], 422);
         }
 
-        if ($payment->status !== 'completed') {
+        if ($payment->status !== 'completed' || !in_array($payment->gateway, ['stripe', 'paystack', 'mobile_money'], true)) {
             return response()->json([
                 'success' => false,
-                'message' => 'Only completed payments can be refunded',
+                'message' => 'Only completed Stripe or Paystack payments can be refunded.',
             ], 422);
         }
 
-        $refundAmount = $request->amount ?? $payment->amount;
+        try {
+            $result = DB::transaction(function () use ($request, $payment) {
+                $locked = Payment::whereKey($payment->id)->lockForUpdate()->first();
+                if (!$locked || $locked->status !== 'completed') {
+                    return ['error' => 'Payment is no longer eligible for a refund.', 'status' => 409];
+                }
 
-        // In production, process refund via Stripe/Paystack
-        // For now, just update status
-        $payment->update([
-            'status' => 'refunded',
-            'refunded_at' => now(),
-            'metadata' => array_merge($payment->metadata ?? [], [
-                'refund_reason' => $request->reason,
-                'refund_amount' => $refundAmount,
-            ]),
-        ]);
+                $metadata = $locked->metadata ?? [];
+                $refundRequests = $metadata['refund_requests'] ?? [];
+                $alreadyRequested = collect($refundRequests)
+                    ->whereIn('status', ['pending', 'succeeded'])
+                    ->sum(fn ($refund) => (float) ($refund['amount'] ?? 0));
+                $remaining = max(0, (float) $locked->amount - $alreadyRequested);
+                $refundAmount = (float) ($request->input('amount') ?? $remaining);
 
-        // Revoke enrollment if full refund
-        if ($refundAmount >= $payment->amount) {
-            if ($payment->course_id) {
-                Enrollment::where('user_id', $payment->user_id)
-                    ->where('course_id', $payment->course_id)
-                    ->where('status', 'active')
-                    ->update(['status' => 'refunded']);
-            }
+                if ($refundAmount <= 0 || $refundAmount > $remaining) {
+                    return ['error' => 'Refund amount exceeds the remaining refundable balance.', 'status' => 422];
+                }
+
+                $minorAmount = $this->toMinorUnits($refundAmount, $locked->currency);
+                if ($locked->gateway === 'stripe') {
+                    $secret = config('services.stripe.secret');
+                    if (!$secret || !$locked->gateway_transaction_id) {
+                        return ['error' => 'Stripe refund configuration or transaction reference is missing.', 'status' => 503];
+                    }
+
+                    $provider = Http::withToken($secret)->asForm()->timeout(20)->post('https://api.stripe.com/v1/refunds', [
+                        'payment_intent' => $locked->gateway_transaction_id,
+                        'amount' => $minorAmount,
+                        'reason' => 'requested_by_customer',
+                    ])->throw()->json();
+
+                    if (empty($provider['id']) || !in_array($provider['status'] ?? '', ['pending', 'succeeded'], true)) {
+                        throw new \\RuntimeException('Stripe did not confirm refund creation.');
+                    }
+                } else {
+                    $secret = config('services.paystack.secret');
+                    if (!$secret || !$locked->gateway_transaction_id) {
+                        return ['error' => 'Paystack refund configuration or transaction reference is missing.', 'status' => 503];
+                    }
+
+                    $provider = Http::withToken($secret)->acceptJson()->timeout(20)->post('https://api.paystack.co/refund', [
+                        'transaction' => $locked->gateway_transaction_id,
+                        'amount' => $minorAmount,
+                        'customer_note' => $request->input('reason'),
+                    ])->throw()->json();
+
+                    if (empty($provider['status']) || empty($provider['data']['id'])) {
+                        throw new \\RuntimeException('Paystack did not accept the refund request.');
+                    }
+                }
+
+                $refundRequests[] = [
+                    'provider' => $locked->gateway,
+                    'provider_refund_id' => $provider['id'] ?? $provider['data']['id'] ?? null,
+                    'amount' => $refundAmount,
+                    'currency' => $locked->currency,
+                    'reason' => $request->input('reason'),
+                    'status' => 'pending',
+                    'requested_at' => now()->toISOString(),
+                ];
+                $metadata['refund_requests'] = $refundRequests;
+                $metadata['refund_amount_requested'] = $alreadyRequested + $refundAmount;
+                $locked->update(['metadata' => $metadata]);
+
+                return ['payment' => $locked->fresh(), 'provider_status' => $provider['status'] ?? $provider['data']['status'] ?? 'pending'];
+            });
+        } catch (\\Throwable $exception) {
+            Log::error('Provider refund initialization failed', [
+                'payment_reference' => $payment->payment_reference,
+                'gateway' => $payment->gateway,
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'The payment provider could not accept the refund request.',
+            ], 502);
+        }
+
+        if (isset($result['error'])) {
+            return response()->json(['success' => false, 'message' => $result['error']], $result['status']);
         }
 
         return response()->json([
             'success' => true,
-            'message' => 'Refund processed successfully',
-            'data' => $payment,
-        ]);
+            'message' => 'Refund request submitted to the payment provider. The payment remains active until provider confirmation.',
+            'data' => [
+                'payment' => $result['payment'],
+                'provider_status' => $result['provider_status'],
+            ],
+        ], 202);
     }
 
     public function couponsIndex(Request $request): JsonResponse
