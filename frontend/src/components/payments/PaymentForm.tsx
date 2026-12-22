@@ -158,6 +158,9 @@ export function PaymentForm({
         throw new Error(result.error.message || 'The card payment could not be confirmed.');
       }
 
+      if (result.paymentIntent?.status === 'succeeded') {
+        onSuccess(paymentReference);
+      }
       window.location.assign(returnUrl.toString());
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Payment confirmation failed.';
