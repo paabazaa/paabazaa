@@ -47,15 +47,14 @@ class AuthController extends Controller
             'language' => $request->language ?? 'en',
         ]);
 
-        $token = $user->createToken('auth-token')->plainTextToken;
+        $user->sendEmailVerificationNotification();
 
         return response()->json([
             'success' => true,
-            'message' => 'Registration successful',
+            'message' => 'Registration successful. Please verify your email before signing in.',
+            'requires_verification' => true,
             'data' => [
                 'user' => $user->load('role', 'profile'),
-                'token' => $token,
-                'token_type' => 'Bearer',
             ],
         ], 201);
     }
@@ -178,8 +177,15 @@ class AuthController extends Controller
         }
 
         $user = $request->user();
+        $emailChanged = $request->has('email') && $request->input('email') !== $user->email;
         $user->fill($request->only(['name', 'email']));
+        if ($emailChanged) {
+            $user->email_verified_at = null;
+        }
         $user->save();
+        if ($emailChanged) {
+            $user->sendEmailVerificationNotification();
+        }
 
         $profile = $user->profile;
         if (!$profile) {
@@ -286,9 +292,13 @@ class AuthController extends Controller
         ]);
     }
 
-    public function verifyEmail(Request $request): JsonResponse
+    public function verifyEmail(Request $request, string $id, string $hash): JsonResponse
     {
-        $user = $request->user();
+        $user = User::find($id);
+
+        if (!$user || !hash_equals(sha1($user->getEmailForVerification()), $hash)) {
+            return response()->json(['success' => false, 'message' => 'Invalid verification link'], 403);
+        }
 
         if ($user->hasVerifiedEmail()) {
             return response()->json([
