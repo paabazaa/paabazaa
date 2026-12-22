@@ -11,6 +11,7 @@ use App\Models\Course;
 use App\Models\Module;
 use App\Models\Lesson;
 use App\Models\Assessment;
+use App\Models\Question;
 use App\Models\Role;
 use App\Models\Subscription;
 use App\Models\Payment;
@@ -765,6 +766,43 @@ class SecurityRemediationTest extends TestCase
         $this->actingAs($student, 'sanctum')
             ->postJson('/api/assessments/' . $assessment->id . '/attempt')
             ->assertNotFound();
+    }
+
+
+    public function test_non_owner_instructor_enrolled_as_student_cannot_see_assessment_answer_keys(): void
+    {
+        $course = $this->createPublishedCourseWithPaidLesson();
+        $instructorRole = Role::where('name', 'instructor')->firstOrFail();
+        $otherInstructor = User::factory()->create(['role_id' => $instructorRole->id]);
+        $enrollment = Enrollment::create([
+            'user_id' => $otherInstructor->id,
+            'course_id' => $course->id,
+            'status' => 'active',
+            'enrollment_type' => 'free',
+            'price_paid' => 0,
+            'currency' => 'USD',
+            'enrolled_at' => now(),
+        ]);
+        $assessment = Assessment::create([
+            'course_id' => $course->id,
+            'title' => 'Published quiz',
+            'type' => 'quiz',
+            'grading_type' => 'auto',
+            'is_published' => true,
+            'show_correct_answers' => true,
+        ]);
+        Question::create([
+            'assessment_id' => $assessment->id,
+            'type' => 'multiple_choice',
+            'question_text' => 'Which answer is correct?',
+            'options' => [['id' => 'a', 'text' => 'Answer A']],
+            'correct_answer' => [['id' => 'a', 'is_correct' => true]],
+            'points' => 1,
+        ]);
+
+        Sanctum::actingAs($otherInstructor);
+        $response = $this->getJson('/api/assessments/' . $assessment->id)->assertOk();
+        $response->assertJsonMissingPath('data.assessment.questions.0.correct_answer');
     }
 
 }
