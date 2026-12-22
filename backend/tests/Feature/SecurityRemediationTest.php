@@ -945,4 +945,35 @@ class SecurityRemediationTest extends TestCase
         $this->assertDatabaseMissing('user_subscriptions', ['user_id' => $user->id, 'subscription_id' => $plan->id]);
     }
 
+
+    public function test_pending_checkout_reserves_coupon_capacity_for_global_and_per_user_limits(): void
+    {
+        $user = User::factory()->create();
+        $coupon = \App\Models\Coupon::create([
+            'code' => 'PENDING' . strtoupper(substr(uniqid(), -6)),
+            'name' => 'Pending reservation test',
+            'discount_type' => 'percentage',
+            'discount_value' => 10,
+            'applies_to' => 'all',
+            'usage_limit' => 1,
+            'usage_limit_per_user' => 1,
+            'used_count' => 0,
+            'is_active' => true,
+        ]);
+
+        Payment::create([
+            'payment_reference' => 'PAY_PENDING_' . uniqid(),
+            'user_id' => $user->id,
+            'type' => 'course_purchase',
+            'amount' => 100,
+            'currency' => 'USD',
+            'gateway' => 'stripe',
+            'status' => 'pending',
+            'metadata' => ['coupon_code' => $coupon->code],
+        ]);
+
+        $this->assertFalse($coupon->fresh()->isValid());
+        $this->assertFalse($coupon->fresh()->canUserUse($user->id));
+    }
+
 }
