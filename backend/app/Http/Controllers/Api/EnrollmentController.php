@@ -150,7 +150,7 @@ class EnrollmentController extends Controller
             ->with('course')
             ->first();
 
-        if (!$enrollment) {
+        if (!$enrollment || !$enrollment->hasAccess()) {
             return response()->json([
                 'success' => false,
                 'message' => 'Not enrolled in this course',
@@ -170,7 +170,7 @@ class EnrollmentController extends Controller
             ->where('status', 'active')
             ->first();
 
-        if (!$enrollment) {
+        if (!$enrollment || !$enrollment->hasAccess()) {
             return response()->json([
                 'success' => false,
                 'message' => 'Not enrolled in this course',
