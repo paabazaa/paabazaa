@@ -464,7 +464,7 @@ class PaymentController extends Controller
             if ($fullRefund && $locked->course_id) {
                 Enrollment::where('user_id', $locked->user_id)
                     ->where('course_id', $locked->course_id)
-                    ->where('status', 'active')
+                    ->whereIn('status', ['active', 'completed'])
                     ->update(['status' => 'refunded']);
             }
 
