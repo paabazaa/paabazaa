@@ -154,6 +154,9 @@ class PaymentController extends Controller
         // Initialize the real provider transaction. Never return simulated checkout credentials.
         try {
             $clientData = $this->prepareGatewayPayment($payment, $request->payment_method, $user);
+            if ($request->payment_method === 'stripe' && !empty($clientData['payment_intent_id'])) {
+                $payment->update(['gateway_transaction_id' => $clientData['payment_intent_id']]);
+            }
         } catch (\Throwable $exception) {
             $payment->update(['status' => 'failed', 'failure_reason' => 'Gateway initialization failed']);
             Log::error('Payment gateway initialization failed', [
@@ -286,7 +289,9 @@ class PaymentController extends Controller
 
         DB::transaction(function () use ($reference, $paymentIntent) {
             $payment = Payment::where('payment_reference', $reference)->lockForUpdate()->first();
-            if (!$payment || $payment->gateway !== 'stripe' || $payment->status !== 'pending') return;
+            if (!$payment || $payment->gateway !== 'stripe' || $payment->status !== 'pending'
+                || !$payment->gateway_transaction_id
+                || !hash_equals((string) $payment->gateway_transaction_id, (string) ($paymentIntent['id'] ?? ''))) return;
 
             $expected = $this->toMinorUnits((float) $payment->amount, $payment->currency);
             $received = (int) ($paymentIntent['amount_received'] ?? -1);
@@ -318,8 +323,12 @@ class PaymentController extends Controller
         $reference = $paymentIntent['metadata']['payment_reference'] ?? null;
         if (!$reference) return;
 
-        $payment = Payment::where('payment_reference', $reference)->first();
-        if (!$payment) return;
+        $payment = Payment::where('payment_reference', $reference)
+            ->where('gateway', 'stripe')
+            ->where('status', 'pending')
+            ->first();
+        if (!$payment || !$payment->gateway_transaction_id
+            || !hash_equals((string) $payment->gateway_transaction_id, (string) ($paymentIntent['id'] ?? ''))) return;
 
         $payment->update([
             'status' => 'failed',
