@@ -26,8 +26,9 @@ class PaymentController extends Controller
         $user = Auth::user();
 
         $validator = Validator::make($request->all(), [
-            'course_id' => 'nullable|exists:courses,id|required_without:learning_path_id',
-            'learning_path_id' => 'nullable|exists:learning_paths,id|required_without:course_id',
+            'course_id' => 'nullable|exists:courses,id|required_without_all:learning_path_id,subscription_id',
+            'learning_path_id' => 'nullable|exists:learning_paths,id|required_without_all:course_id,subscription_id',
+            'subscription_id' => 'nullable|exists:subscriptions,id|required_without_all:course_id,learning_path_id',
             'coupon_code' => 'nullable|string|exists:coupons,code',
             'payment_method' => 'required|in:stripe,paystack,mobile_money',
         ]);
@@ -40,8 +41,19 @@ class PaymentController extends Controller
             ], 422);
         }
 
+        $targets = array_filter([
+            $request->input('course_id'),
+            $request->input('learning_path_id'),
+            $request->input('subscription_id'),
+        ], fn ($value) => $value !== null && $value !== '');
+
+        if (count($targets) !== 1) {
+            return response()->json(['success' => false, 'message' => 'Select exactly one course, learning path, or subscription.'], 422);
+        }
+
         $course = null;
         $learningPath = null;
+        $subscription = null;
         $amount = 0;
         $currency = 'USD';
         $type = 'course_purchase';
@@ -103,6 +115,15 @@ class PaymentController extends Controller
             $amount = $learningPath->courses()->sum('price');
             $currency = 'USD';
             $type = 'bundle';
+        } elseif ($request->subscription_id) {
+            $subscription = Subscription::where('is_active', true)->find($request->subscription_id);
+            if (!$subscription) {
+                return response()->json(['success' => false, 'message' => 'Subscription plan not found or inactive'], 404);
+            }
+
+            $amount = (float) $subscription->price;
+            $currency = $subscription->currency;
+            $type = 'subscription';
         }
 
         if ($amount <= 0) {
@@ -120,8 +141,8 @@ class PaymentController extends Controller
         $discount = 0;
         if ($request->coupon_code) {
             $coupon = Coupon::where('code', strtoupper(trim($request->coupon_code)))->first();
-            $appliesTo = $course ? 'course' : 'learning_path';
-            $appliesId = $course?->id ?? $learningPath?->id;
+            $appliesTo = $course ? 'course' : ($learningPath ? 'learning_path' : 'subscription');
+            $appliesId = $course?->id ?? $learningPath?->id ?? $subscription?->id;
 
             if (!$coupon || !$coupon->isValid() || !$coupon->canUserUse($user->id)
                 || !$coupon->canApplyTo($appliesTo, $appliesId)
@@ -139,13 +160,13 @@ class PaymentController extends Controller
         // Reserve coupon capacity and create the pending payment atomically.
         $payment = DB::transaction(function () use (
             &$coupon, &$amount, &$discount, $originalAmount,
-            $user, $course, $learningPath, $type, $currency, $request
+            $user, $course, $learningPath, $subscription, $type, $currency, $request
         ) {
             $amount = $originalAmount;
             if ($coupon) {
                 $coupon = Coupon::whereKey($coupon->id)->lockForUpdate()->first();
-                $appliesTo = $course ? 'course' : 'learning_path';
-                $appliesId = $course?->id ?? $learningPath?->id;
+                $appliesTo = $course ? 'course' : ($learningPath ? 'learning_path' : 'subscription');
+                $appliesId = $course?->id ?? $learningPath?->id ?? $subscription?->id;
 
                 if (!$coupon || !$coupon->isValid() || !$coupon->canUserUse($user->id)
                     || !$coupon->canApplyTo($appliesTo, $appliesId)
@@ -162,6 +183,7 @@ class PaymentController extends Controller
                 'user_id' => $user->id,
                 'course_id' => $course?->id,
                 'learning_path_id' => $learningPath?->id,
+                'subscription_id' => $subscription?->id,
                 'type' => $type,
                 'amount' => $amount,
                 'currency' => $currency,
@@ -430,7 +452,14 @@ class PaymentController extends Controller
                 \App\Models\LearningPathEnrollment::where('user_id', $locked->user_id)
                     ->where('learning_path_id', $locked->learning_path_id)
                     ->where('status', 'active')
-                    ->update(['status' => 'refunded']);
+                    ->update(['status' => 'dropped']);
+            }
+
+            if ($fullRefund && $locked->subscription_id) {
+                UserSubscription::where('user_id', $locked->user_id)
+                    ->where('subscription_id', $locked->subscription_id)
+                    ->whereIn('status', ['active', 'trialing'])
+                    ->update(['status' => 'cancelled', 'cancelled_at' => now()]);
             }
         });
     }
@@ -628,6 +657,26 @@ class PaymentController extends Controller
                     'currency' => $payment->currency,
                     'enrolled_at' => now(),
                     'started_at' => now(),
+                ]);
+            }
+        }
+
+        } elseif ($payment->subscription_id) {
+            $plan = Subscription::whereKey($payment->subscription_id)->first();
+            if ($plan) {
+                $periodStart = now();
+                $periodEnd = $plan->interval === 'year' ? $periodStart->copy()->addYear() : $periodStart->copy()->addMonth();
+
+                $userSubscription = UserSubscription::create([
+                    'user_id' => $payment->user_id,
+                    'subscription_id' => $plan->id,
+                    'status' => 'active',
+                    'current_period_start' => $periodStart,
+                    'current_period_end' => $periodEnd,
+                ]);
+
+                $payment->update([
+                    'metadata' => array_merge($payment->metadata ?? [], ['user_subscription_id' => $userSubscription->id]),
                 ]);
             }
         }
