@@ -427,14 +427,25 @@ class AuthController extends Controller
             if ($validator->fails() || !$this->consumeTotp($user, (string) $request->input('current_otp'))) {
                 return response()->json(['success' => false, 'message' => 'Current authenticator code is required to rotate MFA'], 422);
             }
-        }
 
-        $secret = $this->base32Encode(random_bytes(20));
-        $user->admin_mfa_secret = $secret;
-        $user->admin_mfa_last_used_counter = null;
-        $user->admin_mfa_recovery_codes = null;
-        $user->admin_mfa_enabled = false;
-        $user->save();
+            // An authenticated rotation deliberately replaces the old secret and recovery codes.
+            $secret = $this->base32Encode(random_bytes(20));
+            $user->admin_mfa_secret = $secret;
+            $user->admin_mfa_last_used_counter = null;
+            $user->admin_mfa_recovery_codes = null;
+            $user->admin_mfa_enabled = false;
+            $user->save();
+        } elseif ($user->admin_mfa_secret) {
+            // Keep an unconfirmed setup secret stable across page refreshes/retries.
+            $secret = $user->admin_mfa_secret;
+        } else {
+            $secret = $this->base32Encode(random_bytes(20));
+            $user->admin_mfa_secret = $secret;
+            $user->admin_mfa_last_used_counter = null;
+            $user->admin_mfa_recovery_codes = null;
+            $user->admin_mfa_enabled = false;
+            $user->save();
+        }
 
         $label = rawurlencode(config('app.name', 'Learning Platform') . ':' . $user->email);
         $issuer = rawurlencode(config('app.name', 'Learning Platform'));
