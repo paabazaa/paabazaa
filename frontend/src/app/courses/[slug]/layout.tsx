@@ -1,11 +1,22 @@
-export const instant = false;
+import { Suspense } from 'react';
+import { connection } from 'next/server';
+
+async function RequestTimeMetadataMarker() {
+  await connection();
+  return null;
+}
 
 export default function CourseSlugLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  // Course details are fetched from the API after navigation, so render this
-  // parameterized route on demand rather than forcing prerender-time data access.
-  return children;
+  return (
+    <>
+      <Suspense fallback={null}>
+        <RequestTimeMetadataMarker />
+      </Suspense>
+      {children}
+    </>
+  );
 }
