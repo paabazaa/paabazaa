@@ -11,6 +11,7 @@ return new class extends Migration
         Schema::table('users', function (Blueprint $table) {
             $table->text('admin_mfa_secret')->nullable();
             $table->boolean('admin_mfa_enabled')->default(false);
+            $table->unsignedBigInteger('admin_mfa_last_used_counter')->nullable();
         });
     }
 
