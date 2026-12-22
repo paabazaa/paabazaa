@@ -165,7 +165,7 @@ export default function AdminDashboardPage() {
   const getStatusBadge = (status: string, type: 'user' | 'course' | 'payment' = 'course') => {
     if (type === 'user') {
       return status === 'active'
-        ? <Badge variant="primary" size="sm">Active</Badge>
+        ? <Badge variant="success" size="sm">Active</Badge>
         : <Badge variant="outline" size="sm">Inactive</Badge>;
     }
     if (type === 'payment') {
@@ -618,8 +618,8 @@ export default function AdminDashboardPage() {
                           <div className="flex items-center gap-2">
                             {course.status === 'pending_review' && (
                               <>
-                                <Button variant="success" size="sm" className="bg-green-600 hover:bg-green-700">Approve</Button>
-                                <Button variant="danger" size="sm">Reject</Button>
+                                <Button variant="primary" size="sm" className="bg-green-600 hover:bg-green-700">Approve</Button>
+                                <Button variant="outline" size="sm" className="border-red-500 text-red-600">Reject</Button>
                               </>
                             )}
                             <Button variant="ghost" size="sm" className="text-primary-600 dark:text-primary-400">View</Button>
