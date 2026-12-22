@@ -141,11 +141,12 @@ The original audit found parameterized Eloquent/query-builder usage. No raw SQL 
 
 ## Database changes
 
-Four additive migrations were introduced:
+Three new additive migrations were introduced:
 1. `2026_12_22_000001_add_admin_mfa_to_users_table.php` — adds nullable administrator TOTP secret, MFA-enabled flag and replay counter.
 2. `2026_12_22_000002_allow_configured_coupon_reuse.php` — replaces the coupon/user unique index with a non-unique index so configured per-user redemption limits can be represented.
-3. `2026_12_22_000003_add_user_subscription_id_to_enrollments.php` — existing additive enrollment/subscription relationship migration retained unchanged.
-4. `2026_12_22_000004_add_admin_mfa_recovery_codes_to_users.php` — adds nullable JSON storage for hashed, one-time MFA recovery codes.
+3. `2026_12_22_000004_add_admin_mfa_recovery_codes_to_users.php` — adds nullable JSON storage for hashed, one-time MFA recovery codes.
+
+The pre-existing `2026_12_22_000003_add_user_subscription_id_to_enrollments.php` migration was retained unchanged.
 
 No existing migrations were rewritten. Run migrations in staging and verify rollback behavior before production.
 
