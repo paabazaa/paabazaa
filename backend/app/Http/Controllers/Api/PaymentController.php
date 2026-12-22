@@ -104,7 +104,7 @@ class PaymentController extends Controller
                 ->whereIn('status', ['active', 'completed'])
                 ->first();
 
-            if ($existing && $existing->status === 'active') {
+            if ($existing && in_array($existing->status, ['active', 'completed'], true)) {
                 return response()->json([
                     'success' => false,
                     'message' => 'Already enrolled in this learning path',
