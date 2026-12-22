@@ -50,4 +50,16 @@ class SecurityRemediationTest extends TestCase
     {
         $this->postJson('/api/admin/mfa/setup')->assertUnauthorized();
     }
+
+    public function test_coupon_scope_cannot_cross_purchase_types(): void
+    {
+        $coupon = new \\App\\Models\\Coupon([
+            'applies_to' => 'specific_courses',
+            'applicable_ids' => [12],
+        ]);
+
+        $this->assertTrue($coupon->canApplyTo('course', 12));
+        $this->assertFalse($coupon->canApplyTo('learning_path', 12));
+        $this->assertFalse($coupon->canApplyTo('course', 13));
+    }
 }
