@@ -11,6 +11,9 @@ use App\Models\Lesson;
 use App\Models\Role;
 use App\Models\Subscription;
 use App\Models\Payment;
+use App\Models\Assessment;
+use App\Models\AssessmentAttempt;
+use App\Models\Enrollment;
 use Illuminate\Support\Facades\Http;
 use Laravel\Sanctum\Sanctum;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -312,6 +315,51 @@ class SecurityRemediationTest extends TestCase
             $this->assertTrue(class_exists($controller), "Missing route controller: {$controller}");
             $this->assertTrue(method_exists($controller, $method), "Missing route action: {$controller}@{$method}");
         }
+    }
+
+
+    public function test_instructor_cannot_read_assessment_results_for_another_instructors_course(): void
+    {
+        $course = $this->createPublishedCourseWithPaidLesson();
+        $studentRole = Role::where('name', 'student')->firstOrFail();
+        $instructorRole = Role::where('name', 'instructor')->firstOrFail();
+        $student = User::factory()->create(['role_id' => $studentRole->id]);
+        $otherInstructor = User::factory()->create(['role_id' => $instructorRole->id]);
+
+        $enrollment = Enrollment::create([
+            'user_id' => $student->id,
+            'course_id' => $course->id,
+            'status' => 'active',
+            'enrollment_type' => 'free',
+            'price_paid' => 0,
+            'currency' => 'USD',
+            'enrolled_at' => now(),
+        ]);
+        $assessment = Assessment::create([
+            'course_id' => $course->id,
+            'title' => 'Private assessment',
+            'type' => 'quiz',
+            'grading_type' => 'auto',
+            'is_published' => true,
+        ]);
+        $attempt = AssessmentAttempt::create([
+            'assessment_id' => $assessment->id,
+            'user_id' => $student->id,
+            'enrollment_id' => $enrollment->id,
+            'attempt_number' => 1,
+            'status' => 'submitted',
+            'answers' => [],
+            'started_at' => now(),
+            'submitted_at' => now(),
+        ]);
+
+        Sanctum::actingAs($otherInstructor);
+        $this->getJson('/api/assessment-attempts/' . $attempt->id . '/results')
+            ->assertForbidden();
+
+        Sanctum::actingAs($course->instructor);
+        $this->getJson('/api/assessment-attempts/' . $attempt->id . '/results')
+            ->assertOk();
     }
 
 }
