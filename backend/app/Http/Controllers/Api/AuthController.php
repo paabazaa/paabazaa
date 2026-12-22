@@ -486,7 +486,7 @@ class AuthController extends Controller
 
     private function consumeRecoveryCode(User $user, string $code): bool
     {
-        $normalized = strtoupper(preg_replace('/[^A-F0-9]/', '', $code) ?? '');
+        $normalized = strtoupper(preg_replace('/[^A-F0-9]/i', '', $code) ?? '');
         if (!preg_match('/^[A-F0-9]{12}$/', $normalized)) {
             return false;
         }
