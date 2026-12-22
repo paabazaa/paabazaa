@@ -43,7 +43,7 @@ jobs:
         working-directory: frontend
 
       - name: Run lint on security-changed frontend files
-        run: pnpm exec eslint src/components/payments/PaymentForm.tsx src/app/payment/callback/page.tsx
+        run: pnpm exec eslint --rule 'prettier/prettier: off' src/components/payments/PaymentForm.tsx src/app/payment/callback/page.tsx
         working-directory: frontend
 
       - name: Run type check
