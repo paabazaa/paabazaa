@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { api } from '@/lib/api';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
@@ -13,20 +14,15 @@ type PaymentStatus = {
   paid_at: string | null;
 };
 
-export default function PaymentCallbackPage() {
-  const [status, setStatus] = useState<'checking' | 'completed' | 'failed' | 'pending' | 'error'>('checking');
+function PaymentCallbackContent() {
+  const searchParams = useSearchParams();
+  const reference = searchParams.get('reference') || searchParams.get('trxref');
+  const [status, setStatus] = useState<'checking' | 'completed' | 'failed' | 'pending' | 'error'>(reference ? 'checking' : 'error');
   const [payment, setPayment] = useState<PaymentStatus | null>(null);
-  const [message, setMessage] = useState('Verifying payment with the server…');
+  const [message, setMessage] = useState(reference ? 'Verifying payment with the server…' : 'The payment reference is missing. Please contact support before attempting another payment.');
 
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const reference = params.get('reference') || params.get('trxref');
-
-    if (!reference) {
-      setStatus('error');
-      setMessage('The payment reference is missing. Please contact support before attempting another payment.');
-      return;
-    }
+    if (!reference) return;
 
     let cancelled = false;
     let attempts = 0;
@@ -74,7 +70,7 @@ export default function PaymentCallbackPage() {
       cancelled = true;
       if (timer) clearTimeout(timer);
     };
-  }, []);
+  }, [reference]);
 
   return (
     <main className="mx-auto flex min-h-screen max-w-2xl items-center justify-center p-6">
@@ -108,5 +104,13 @@ export default function PaymentCallbackPage() {
         </CardContent>
       </Card>
     </main>
+  );
+}
+
+export default function PaymentCallbackPage() {
+  return (
+    <Suspense fallback={<main className="mx-auto flex min-h-screen max-w-2xl items-center justify-center p-6">Checking payment…</main>}>
+      <PaymentCallbackContent />
+    </Suspense>
   );
 }
