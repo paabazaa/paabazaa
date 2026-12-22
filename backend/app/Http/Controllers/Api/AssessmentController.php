@@ -24,7 +24,7 @@ class AssessmentController extends Controller
         // Check access
         $enrollment = Enrollment::where('user_id', $user->id)
             ->where('course_id', $course->id)
-            ->where('status', 'active')
+            ->whereIn('status', ['active', 'completed'])
             ->first();
 
         $canAccess = $enrollment
@@ -214,7 +214,9 @@ class AssessmentController extends Controller
     {
         $user = Auth::user();
 
-        if ($attempt->user_id !== $user->id && !$user->isInstructor() && !$user->isAdmin()) {
+        if ($attempt->user_id !== $user->id
+            && !($user->isInstructor() && (int) $attempt->assessment->course->instructor_id === (int) $user->id)
+            && !$user->isAdmin()) {
             return response()->json([
                 'success' => false,
                 'message' => 'Unauthorized',
