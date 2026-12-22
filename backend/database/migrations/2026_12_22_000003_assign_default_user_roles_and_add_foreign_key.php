@@ -29,6 +29,22 @@ return new class extends Migration
             )) > 0;
         }
 
+        if (DB::getDriverName() === 'pgsql') {
+            return count(DB::select(
+                "SELECT constraint_name FROM information_schema.key_column_usage
+                 WHERE table_schema = current_schema()
+                   AND table_name = 'users'
+                   AND column_name = 'role_id'
+                   AND position_in_unique_constraint IS NOT NULL
+                   AND constraint_name IN (
+                       SELECT constraint_name FROM information_schema.table_constraints
+                       WHERE table_schema = current_schema()
+                         AND table_name = 'users'
+                         AND constraint_type = 'FOREIGN KEY'
+                   )"
+            )) > 0;
+        }
+
         return false;
     }
 
