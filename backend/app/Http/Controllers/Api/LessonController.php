@@ -20,7 +20,10 @@ class LessonController extends Controller
         $user = Auth::user();
         $course = $lesson->module->course;
 
-        if ($course->status !== 'published' && (!$user || (!$user->isAdmin() && $course->instructor_id !== $user->id))) {
+        $isOwnerOrAdmin = $user && ($user->isAdmin()
+            || ($user->isInstructor() && (int) $course->instructor_id === (int) $user->id));
+
+        if (($course->status !== 'published' || !$lesson->is_published) && !$isOwnerOrAdmin) {
             return response()->json(['success' => false, 'message' => 'Lesson not found'], 404);
         }
 
@@ -36,11 +39,9 @@ class LessonController extends Controller
                 ->whereIn('status', ['active', 'completed'])
                 ->first();
 
-            if ($enrollment) {
+            if ($enrollment && $enrollment->hasAccess()) {
                 $canAccess = true;
-            } elseif ($user->isInstructor() && $course->instructor_id === $user->id) {
-                $canAccess = true;
-            } elseif ($user->isAdmin()) {
+            } elseif ($isOwnerOrAdmin) {
                 $canAccess = true;
             }
         }
