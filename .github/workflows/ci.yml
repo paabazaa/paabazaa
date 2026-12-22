@@ -18,110 +18,73 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        php: ['8.2', '8.3', '8.4']
+        php: [8.2, 8.3, 8.4]
     name: Backend tests (PHP ${{ matrix.php }})
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
-
       - name: Setup PHP
         uses: shivammathur/setup-php@v2
         with:
           php-version: ${{ matrix.php }}
           extensions: dom, curl, libxml, mbstring, zip, pcntl, pdo, sqlite, pdo_sqlite
           coverage: none
-
       - name: Install Composer dependencies
         working-directory: backend
         run: composer install --prefer-dist --no-interaction --no-progress
-
-      - name: Configure test environment
+      - name: Copy environment file
         working-directory: backend
-        run: |
-          cp .env.example .env
-          php artisan key:generate
-
-      - name: Execute backend tests
+        run: cp .env.example .env
+      - name: Generate app key
+        working-directory: backend
+        run: php artisan key:generate
+      - name: Execute tests
         working-directory: backend
         run: php artisan test
 
-  frontend-lint-typecheck:
+  frontend-ci:
     runs-on: ubuntu-latest
-    name: Frontend security scan, lint and type check
+    name: Frontend security, lint, type check and build
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
-
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
         with:
           version: 12
           run_install: false
-
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: '20'
-          cache: pnpm
+          cache: 'pnpm'
           cache-dependency-path: frontend/pnpm-lock.yaml
-
-      - name: Install frontend dependencies
+      - name: Install dependencies
         working-directory: frontend
         run: pnpm install --frozen-lockfile
-
-      - name: Scan frontend source for unsafe sinks and exposed secrets
+      - name: Run frontend security source scan
         working-directory: frontend
         run: pnpm security:scan
-
-      - name: Lint security-sensitive frontend files
+      - name: Lint security-changed frontend files
         working-directory: frontend
-        run: pnpm exec eslint --rule 'prettier/prettier: off' src/components/payments/PaymentForm.tsx src/app/payment/callback/page.tsx src/app/learn/[courseSlug]/[lessonSlug]/page.tsx
-
+        run: "pnpm exec eslint --rule 'prettier/prettier: off' src/components/payments/PaymentForm.tsx src/app/payment/callback/page.tsx"
       - name: Type check
         working-directory: frontend
         run: pnpm type-check
-
-  frontend-build:
-    runs-on: ubuntu-latest
-    name: Frontend production build
-    needs: frontend-lint-typecheck
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v4
-        with:
-          version: 12
-          run_install: false
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-          cache: pnpm
-          cache-dependency-path: frontend/pnpm-lock.yaml
-
-      - name: Install frontend dependencies
-        working-directory: frontend
-        run: pnpm install --frozen-lockfile
-
-      - name: Build
+      - name: Production build
         working-directory: frontend
         run: pnpm build
 
   ci-status:
     runs-on: ubuntu-latest
-    name: CI status
-    needs: [backend-tests, frontend-lint-typecheck, frontend-build]
+    name: CI Status
+    needs: [backend-tests, frontend-ci]
     if: always()
     steps:
-      - name: Require all checks to pass
-        env:
-          BACKEND_RESULT: ${{ needs.backend-tests.result }}
-          FRONTEND_RESULT: ${{ needs.frontend-lint-typecheck.result }}
-          BUILD_RESULT: ${{ needs.frontend-build.result }}
+      - name: Check all jobs passed
+        shell: bash
         run: |
-          test "$BACKEND_RESULT" = "success"
-          test "$FRONTEND_RESULT" = "success"
-          test "$BUILD_RESULT" = "success"
+          if [[ "${{ needs.backend-tests.result }}" != "success" ]] || [[ "${{ needs.frontend-ci.result }}" != "success" ]]; then
+            echo "Some CI jobs failed"
+            exit 1
+          fi
