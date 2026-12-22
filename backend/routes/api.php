@@ -131,19 +131,19 @@ Route::middleware(['auth:sanctum', 'verified'])->group(function () {
     Route::post('/posts/{post}/solution', [ForumController::class, 'markSolution']);
 
     // Payments
-    Route::post('/payments/checkout', [PaymentController::class, 'checkout']);
+    Route::post('/payments/checkout', [PaymentController::class, 'checkout'])->middleware('throttle:payment-checkout');
     Route::get('/payments/by-reference/{reference}', [PaymentController::class, 'showByReference']);
     Route::get('/payments/{payment}', [PaymentController::class, 'show']);
     Route::get('/payments/{payment}/receipt', [PaymentController::class, 'receipt']);
 
     // Subscriptions
     Route::get('/subscriptions', [SubscriptionController::class, 'index']);
-    Route::post('/subscriptions/{subscription}/subscribe', [SubscriptionController::class, 'subscribe']);
+    Route::post('/subscriptions/{subscription}/subscribe', [SubscriptionController::class, 'subscribe'])->middleware('throttle:payment-checkout');
     Route::post('/subscriptions/{subscription}/cancel', [SubscriptionController::class, 'cancel']);
     Route::post('/subscriptions/{subscription}/resume', [SubscriptionController::class, 'resume']);
 
     // Coupons
-    Route::post('/coupons/validate', [PaymentController::class, 'validateCoupon']);
+    Route::post('/coupons/validate', [PaymentController::class, 'validateCoupon'])->middleware('throttle:coupon-validation');
 
     // Notifications
     Route::get('/notifications', [UserController::class, 'notifications']);
