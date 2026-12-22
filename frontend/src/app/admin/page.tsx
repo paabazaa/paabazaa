@@ -165,8 +165,8 @@ export default function AdminDashboardPage() {
   const getStatusBadge = (status: string, type: 'user' | 'course' | 'payment' = 'course') => {
     if (type === 'user') {
       return status === 'active'
-        ? <Badge variant="success" size="sm">Active</Badge>
-        : <Badge variant="danger" size="sm">Inactive</Badge>;
+        ? <Badge variant="primary" size="sm">Active</Badge>
+        : <Badge variant="outline" size="sm">Inactive</Badge>;
     }
     if (type === 'payment') {
       switch (status) {
