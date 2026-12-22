@@ -58,7 +58,7 @@ Route::get('/search/popular', [SearchController::class, 'popularSearches']);
 Route::get('/search/trending', [SearchController::class, 'trendingTopics']);
 
 // AI routes (public but require auth for personalized features)
-Route::middleware(['auth:sanctum', 'throttle:10,1'])->group(function () {
+Route::middleware(['auth:sanctum', 'throttle:ai'])->group(function () {
     Route::post('/ai/recommend-courses', [AiController::class, 'recommendCourses']);
     Route::post('/ai/explain-topic', [AiController::class, 'explainTopic']);
     Route::post('/ai/generate-study-plan', [AiController::class, 'generateStudyPlan']);
