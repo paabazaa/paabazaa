@@ -308,8 +308,9 @@ class SecurityRemediationTest extends TestCase
                 continue;
             }
 
-            [$controller] = explode('@', $action, 2);
+            [$controller, $method] = array_pad(explode('@', $action, 2), 2, '__invoke');
             $this->assertTrue(class_exists($controller), "Missing route controller: {$controller}");
+            $this->assertTrue(method_exists($controller, $method), "Missing route action: {$controller}@{$method}");
         }
     }
 
