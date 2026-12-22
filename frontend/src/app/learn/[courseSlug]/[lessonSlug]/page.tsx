@@ -457,7 +457,7 @@ export default function LessonPage() {
               {isVideo && canAccess && currentLesson.video_url && (
                 <div className="mb-8 rounded-xl overflow-hidden bg-black">
                   <VideoPlayer
-                    src={currentLesson.video_url}
+                    src={currentLesson.video_url ?? undefined}
                     provider={currentLesson.video_provider as any || 'self'}
                     duration={currentLesson.video_duration_seconds}
                     currentTime={lessonProgress?.last_position_seconds || 0}
