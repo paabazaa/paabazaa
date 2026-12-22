@@ -221,7 +221,13 @@ class LearningPathController extends Controller
         $data = $validator->validated();
         $courseIds = $data['course_ids'] ?? [];
         unset($data['course_ids']);
-        $data['slug'] = Str::slug($data['slug'] ?? $data['title']);
+        $baseSlug = Str::slug($data['slug'] ?? $data['title']);
+        $slug = $baseSlug;
+        $suffix = 2;
+        while (LearningPath::where('slug', $slug)->exists()) {
+            $slug = $baseSlug . '-' . $suffix++;
+        }
+        $data['slug'] = $slug;
         $data['status'] = $data['status'] ?? 'draft';
         $data['published_at'] = $data['status'] === 'published' ? now() : null;
 
