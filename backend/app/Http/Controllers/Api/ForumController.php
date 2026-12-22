@@ -358,11 +358,14 @@ class ForumController extends Controller
         if (!$course) return false;
         if ($user->isAdmin() || $course->instructor_id === $user->id) return true;
 
-        return $course->status === 'published'
-            && Enrollment::where('user_id', $user->id)
-                ->where('course_id', $course->id)
-                ->whereIn('status', ['active', 'completed'])
-                ->exists();
+        if ($course->status !== 'published') return false;
+
+        $enrollment = Enrollment::where('user_id', $user->id)
+            ->where('course_id', $course->id)
+            ->whereIn('status', ['active', 'completed'])
+            ->first();
+
+        return $enrollment !== null && $enrollment->hasAccess();
     }
 
     private function canManageForum($user, Forum $forum): bool
