@@ -244,6 +244,8 @@ function SearchPageContent() {
 
   useEffect(() => {
     if (initialQuery) {
+      // Fetching results updates state only after the asynchronous response.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       fetchResults();
     }
     fetchPopularSearches();
