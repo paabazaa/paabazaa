@@ -9,6 +9,10 @@ use App\Models\Course;
 use App\Models\Module;
 use App\Models\Lesson;
 use App\Models\Role;
+use App\Models\Subscription;
+use App\Models\Payment;
+use Illuminate\Support\Facades\Http;
+use Laravel\Sanctum\Sanctum;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use App\Http\Middleware\RequireAdminMfa;
 use Illuminate\Http\Request;
@@ -178,6 +182,102 @@ class SecurityRemediationTest extends TestCase
         ]);
 
         return $course;
+    }
+
+
+    public function test_subscription_checkout_creates_a_real_stripe_payment_intent(): void
+    {
+        config([
+            'services.stripe.secret' => 'sk_test_example',
+            'services.stripe.key' => 'pk_test_example',
+        ]);
+        Http::fake([
+            'https://api.stripe.com/v1/payment_intents' => Http::response([
+                'id' => 'pi_subscription_test',
+                'client_secret' => 'pi_subscription_secret',
+            ], 200),
+        ]);
+
+        $role = Role::where('name', 'student')->firstOrFail();
+        $user = User::factory()->create(['role_id' => $role->id, 'is_active' => true]);
+        $plan = Subscription::create([
+            'name' => 'Security Monthly',
+            'slug' => 'security-monthly-' . uniqid(),
+            'interval' => 'month',
+            'price' => 20,
+            'currency' => 'USD',
+            'is_active' => true,
+        ]);
+
+        Sanctum::actingAs($user);
+        $response = $this->postJson('/api/subscriptions/' . $plan->id . '/subscribe', [
+            'payment_method' => 'stripe',
+        ])->assertOk();
+
+        Http::assertSent(fn ($request) => $request->url() === 'https://api.stripe.com/v1/payment_intents'
+            && (string) $request['amount'] === '2000'
+            && $request['metadata']['payment_reference'] !== '');
+
+        $this->assertDatabaseHas('payments', [
+            'subscription_id' => $plan->id,
+            'gateway' => 'stripe',
+            'gateway_transaction_id' => 'pi_subscription_test',
+            'status' => 'pending',
+        ]);
+        $response->assertJsonPath('data.payment_intent', 'pi_subscription_secret');
+    }
+
+    public function test_verified_stripe_subscription_payment_activates_entitlement_once(): void
+    {
+        $role = Role::where('name', 'student')->firstOrFail();
+        $user = User::factory()->create(['role_id' => $role->id, 'is_active' => true]);
+        $plan = Subscription::create([
+            'name' => 'Security Annual',
+            'slug' => 'security-annual-' . uniqid(),
+            'interval' => 'year',
+            'price' => 120,
+            'currency' => 'USD',
+            'is_active' => true,
+        ]);
+        $reference = 'SUB_' . uniqid();
+        Payment::create([
+            'payment_reference' => $reference,
+            'user_id' => $user->id,
+            'subscription_id' => $plan->id,
+            'type' => 'subscription',
+            'amount' => 120,
+            'currency' => 'USD',
+            'gateway' => 'stripe',
+            'gateway_transaction_id' => 'pi_verified_subscription',
+            'status' => 'pending',
+        ]);
+
+        config(['services.stripe.webhook_secret' => 'stripe-test-webhook-secret']);
+        $timestamp = time();
+        $payload = json_encode([
+            'type' => 'payment_intent.succeeded',
+            'data' => ['object' => [
+                'id' => 'pi_verified_subscription',
+                'status' => 'succeeded',
+                'amount_received' => 12000,
+                'currency' => 'usd',
+                'metadata' => ['payment_reference' => $reference],
+            ]],
+        ]);
+        $signature = hash_hmac('sha256', $timestamp . '.' . $payload, 'stripe-test-webhook-secret');
+
+        $this->call('POST', '/api/payments/webhook/stripe', [], [], [], [
+            'CONTENT_TYPE' => 'application/json',
+            'HTTP_STRIPE_SIGNATURE' => 't=' . $timestamp . ',v1=' . $signature,
+        ], $payload)->assertOk();
+
+        $this->assertDatabaseHas('payments', ['payment_reference' => $reference, 'status' => 'completed']);
+        $this->assertDatabaseHas('user_subscriptions', [
+            'user_id' => $user->id,
+            'subscription_id' => $plan->id,
+            'status' => 'active',
+        ]);
+        $this->assertSame(1, $user->subscriptions()->count());
     }
 
 }
