@@ -688,7 +688,7 @@ class SecurityRemediationTest extends TestCase
         $response->assertJsonMissingPath('data.token');
         Notification::assertSentTo(
             User::where('email', $response->json('data.user.email'))->firstOrFail(),
-            \\Illuminate\\Auth\\Notifications\\VerifyEmail::class
+            \Illuminate\Auth\Notifications\VerifyEmail::class
         );
     }
 
