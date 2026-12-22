@@ -68,6 +68,8 @@ class AuthController extends Controller
             'email' => 'required|string|email',
             'password' => 'required|string',
             'remember' => 'sometimes|boolean',
+            'otp' => 'sometimes|string|digits:6',
+            'recovery_code' => 'sometimes|string|max:64',
         ]);
 
         if ($validator->fails()) {
@@ -97,7 +99,12 @@ class AuthController extends Controller
 
         if ($user->isAdmin() && $user->admin_mfa_enabled) {
             $otp = (string) $request->input('otp', '');
-            if (!$this->consumeTotp($user, $otp)) {
+            $recoveryCode = (string) $request->input('recovery_code', '');
+            $mfaValid = $otp !== ''
+                ? $this->consumeTotp($user, $otp)
+                : ($recoveryCode !== '' && $this->consumeRecoveryCode($user, $recoveryCode));
+
+            if (!$mfaValid) {
                 Auth::logout();
                 return response()->json([
                     'success' => false,
@@ -425,6 +432,7 @@ class AuthController extends Controller
         $secret = $this->base32Encode(random_bytes(20));
         $user->admin_mfa_secret = $secret;
         $user->admin_mfa_last_used_counter = null;
+        $user->admin_mfa_recovery_codes = null;
         $user->admin_mfa_enabled = false;
         $user->save();
 
@@ -453,6 +461,14 @@ class AuthController extends Controller
             return response()->json(['success' => false, 'message' => 'Invalid MFA setup code'], 422);
         }
 
+        $recoveryCodes = collect(range(1, 8))
+            ->map(fn () => strtoupper(bin2hex(random_bytes(6))))
+            ->all();
+
+        $user->admin_mfa_recovery_codes = array_map(
+            fn (string $code) => Hash::make($code),
+            $recoveryCodes
+        );
         $user->admin_mfa_enabled = true;
         $user->save();
 
@@ -461,7 +477,39 @@ class AuthController extends Controller
             $token->forceFill(['abilities' => ['admin:access']])->save();
         }
 
-        return response()->json(['success' => true, 'message' => 'Administrator MFA enabled. This session now has administrator access.']);
+        return response()->json([
+            'success' => true,
+            'message' => 'Administrator MFA enabled. Store these one-time recovery codes securely; they will not be shown again.',
+            'data' => ['recovery_codes' => $recoveryCodes],
+        ]);
+    }
+
+    private function consumeRecoveryCode(User $user, string $code): bool
+    {
+        $normalized = strtoupper(preg_replace('/[^A-F0-9]/', '', $code) ?? '');
+        if (!preg_match('/^[A-F0-9]{12}$/', $normalized)) {
+            return false;
+        }
+
+        return DB::transaction(function () use ($user, $normalized) {
+            $lockedUser = User::whereKey($user->id)->lockForUpdate()->first();
+            if (!$lockedUser || !$lockedUser->admin_mfa_enabled) {
+                return false;
+            }
+
+            $codes = $lockedUser->admin_mfa_recovery_codes ?? [];
+            foreach ($codes as $index => $hash) {
+                if (Hash::check($normalized, $hash)) {
+                    unset($codes[$index]);
+                    $lockedUser->admin_mfa_recovery_codes = array_values($codes);
+                    $lockedUser->save();
+                    $user->admin_mfa_recovery_codes = array_values($codes);
+                    return true;
+                }
+            }
+
+            return false;
+        });
     }
 
     private function consumeTotp(User $user, string $code): bool
