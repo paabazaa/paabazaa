@@ -1,16 +1,15 @@
 'use client';
 
-import { Suspense, useState, useEffect, useRef } from 'react';
+import { Suspense, useState, useEffect, useRef, useCallback } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { Header } from '@/components/layout/Header';
 import { Footer } from '@/components/layout/Footer';
 import { Button } from '@/components/ui/Button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
+import { Card, CardContent } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
-import { api } from '@/lib/api';
 
 interface Course {
   id: number;
@@ -117,7 +116,7 @@ function SearchPageContent() {
 
   const [query, setQuery] = useState(initialQuery);
   const [type, setType] = useState(initialType);
-  const [category, setCategory] = useState(initialCategory);
+  const category = initialCategory;
   const [level, setLevel] = useState(initialLevel);
   const [priceType, setPriceType] = useState(initialPriceType);
   const [sort, setSort] = useState(initialSort);
@@ -129,7 +128,7 @@ function SearchPageContent() {
   const [trendingCourses, setTrendingCourses] = useState<TrendingCourse[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  const fetchResults = async () => {
+  const fetchResults = useCallback(async () => {
     if (!query.trim()) {
       setResults({ courses: [], learning_paths: [], instructors: [], forums: [], total: 0 });
       return;
@@ -158,7 +157,7 @@ function SearchPageContent() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [query, type, category, level, priceType, sort]);
 
   const fetchSuggestions = async (value: string) => {
     if (value.length < 2) {
@@ -245,18 +244,16 @@ function SearchPageContent() {
 
   useEffect(() => {
     if (initialQuery) {
-      // The helper updates state only after its network request completes.
-      // eslint-disable-next-line react-hooks/set-state-in-effect
       fetchResults();
     }
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     fetchPopularSearches();
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     fetchTrendingCourses();
-  }, [initialQuery, initialType, initialCategory, initialLevel, initialPriceType, initialSort]);
+  }, [initialQuery, initialType, initialCategory, initialLevel, initialPriceType, initialSort, fetchResults]);
 
   useEffect(() => {
     if (query.length >= 2) {
+      // Suggestions update state only after the asynchronous request resolves.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       fetchSuggestions(query);
     }
   }, [query]);
