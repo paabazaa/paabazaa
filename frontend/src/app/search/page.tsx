@@ -274,7 +274,9 @@ function SearchPageContent() {
       params.set('sort', sort);
       router.replace(`/search?${params.toString()}`, { scroll: false });
     }
-  }, [initialQuery, query, type, category, level, priceType, sort, router]);
+    // URL updates are driven by filter changes; query submission is handled by handleSearch.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [type, category, level, priceType, sort, router]);
 
   if (!initialQuery && !query) {
     // Show search landing page
