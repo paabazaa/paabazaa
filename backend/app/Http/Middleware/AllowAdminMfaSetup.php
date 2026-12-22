@@ -14,7 +14,7 @@ class AllowAdminMfaSetup
         $token = $user?->currentAccessToken();
 
         if (!$user || !$user->isAdmin() || !$token
-            || (!$token->can('mfa:setup') && !$token->can('admin:access'))) {
+            || (!in_array('mfa:setup', $token->abilities ?? [], true) && !in_array('admin:access', $token->abilities ?? [], true))) {
             return response()->json([
                 'success' => false,
                 'message' => 'A restricted administrator MFA setup token is required.',
