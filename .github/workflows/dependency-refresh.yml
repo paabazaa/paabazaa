@@ -1,4 +1,5 @@
 name: Refresh Vulnerable PHP Dependencies
+# Re-run after correcting the verified payment fulfillment syntax issue.
 
 on:
   push:
