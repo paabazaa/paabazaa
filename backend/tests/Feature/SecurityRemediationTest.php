@@ -598,22 +598,30 @@ class SecurityRemediationTest extends TestCase
             'app.frontend_url' => 'https://learning.example',
         ]);
 
-        Http::fake([
-            'https://api.paystack.co/transaction/initialize' => Http::response([
-                'status' => true,
-                'data' => ['authorization_url' => 'https://checkout.paystack.test/session'],
-            ], 200),
-            'https://api.paystack.co/transaction/verify/*' => Http::response([
-                'status' => true,
-                'data' => [
-                    'status' => 'success',
-                    'reference' => 'PAYSTACK_SUBSCRIPTION_REFERENCE',
-                    'amount' => 3000,
-                    'currency' => 'USD',
-                    'id' => 987654,
-                ],
-            ], 200),
-        ]);
+        Http::fake(function ($request) {
+            if ($request->url() === 'https://api.paystack.co/transaction/initialize') {
+                return Http::response([
+                    'status' => true,
+                    'data' => ['authorization_url' => 'https://checkout.paystack.test/session'],
+                ], 200);
+            }
+
+            if (str_contains($request->url(), '/transaction/verify/')) {
+                $reference = basename(parse_url($request->url(), PHP_URL_PATH));
+                return Http::response([
+                    'status' => true,
+                    'data' => [
+                        'status' => 'success',
+                        'reference' => $reference,
+                        'amount' => 3000,
+                        'currency' => 'USD',
+                        'id' => 987654,
+                    ],
+                ], 200);
+            }
+
+            return Http::response(['status' => false], 404);
+        });
 
         $role = Role::where('name', 'student')->firstOrFail();
         $user = User::factory()->create(['role_id' => $role->id, 'is_active' => true]);
@@ -632,19 +640,6 @@ class SecurityRemediationTest extends TestCase
         ])->assertOk();
         $reference = $response->json('data.payment.payment_reference');
 
-        Http::fake([
-            'https://api.paystack.co/transaction/verify/' . $reference => Http::response([
-                'status' => true,
-                'data' => [
-                    'status' => 'success',
-                    'reference' => $reference,
-                    'amount' => 3000,
-                    'currency' => 'USD',
-                    'id' => 987654,
-                ],
-            ], 200),
-        ]);
-
         $payload = json_encode([
             'event' => 'charge.success',
             'data' => ['reference' => $reference, 'status' => 'success'],
@@ -655,6 +650,8 @@ class SecurityRemediationTest extends TestCase
             'CONTENT_TYPE' => 'application/json',
             'HTTP_X_PAYSTACK_SIGNATURE' => $signature,
         ], $payload)->assertOk();
+
+        Http::assertSent(fn ($request) => str_contains($request->url(), '/transaction/verify/' . $reference));
 
         $this->assertDatabaseHas('payments', [
             'payment_reference' => $reference,
