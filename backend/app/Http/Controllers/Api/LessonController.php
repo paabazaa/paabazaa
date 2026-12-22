@@ -20,6 +20,10 @@ class LessonController extends Controller
         $user = Auth::user();
         $course = $lesson->module->course;
 
+        if ($course->status !== 'published' && (!$user || (!$user->isAdmin() && $course->instructor_id !== $user->id))) {
+            return response()->json(['success' => false, 'message' => 'Lesson not found'], 404);
+        }
+
         // Check access
         $canAccess = false;
         $enrollment = null;
@@ -29,7 +33,7 @@ class LessonController extends Controller
         } elseif ($user) {
             $enrollment = Enrollment::where('user_id', $user->id)
                 ->where('course_id', $course->id)
-                ->where('status', 'active')
+                ->whereIn('status', ['active', 'completed'])
                 ->first();
 
             if ($enrollment) {
@@ -73,13 +77,18 @@ class LessonController extends Controller
     {
         $user = Auth::user();
 
+        $course = $lesson->module->course;
+        if ($course->status !== 'published' && (!$user || (!$user->isAdmin() && $course->instructor_id !== $user->id))) {
+            return response()->json(['success' => false, 'message' => 'Lesson not found'], 404);
+        }
+
         // Check access
         $enrollment = Enrollment::where('user_id', $user->id)
-            ->where('course_id', $lesson->module->course_id)
-            ->where('status', 'active')
+            ->where('course_id', $course->id)
+            ->whereIn('status', ['active', 'completed'])
             ->first();
 
-        if (!$enrollment && !$lesson->is_free_preview && !($user->isInstructor() && $lesson->module->course->instructor_id === $user->id) && !$user->isAdmin()) {
+        if (!$enrollment && !$lesson->is_free_preview && !($user->isInstructor() && $course->instructor_id === $user->id) && !$user->isAdmin()) {
             return response()->json([
                 'success' => false,
                 'message' => 'Enrollment required',
@@ -129,9 +138,10 @@ class LessonController extends Controller
             'course_id' => 'required|exists:courses,id',
             'lesson_id' => 'required|exists:lessons,id',
             'progress_percent' => 'required|numeric|min:0|max:100',
-            'last_position_seconds' => 'required|integer|min:0',
-            'watch_time_seconds' => 'required|integer|min:0',
-            'video_heatmap' => 'nullable|array',
+            'last_position_seconds' => 'required|integer|min:0|max:86400',
+            'watch_time_seconds' => 'required|integer|min:0|max:3600',
+            'video_heatmap' => 'nullable|array|max:1000',
+            'video_heatmap.*' => 'numeric|min:0',
         ]);
 
         if ($validator->fails()) {
