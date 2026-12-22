@@ -822,7 +822,7 @@ class SecurityRemediationTest extends TestCase
         $this->postJson('/api/auth/login', [
             'email' => $admin->email,
             'password' => 'password',
-            'recovery_code' => $recoveryCode,
+            'recovery_code' => strtolower($recoveryCode),
         ])->assertOk()
             ->assertJsonMissingPath('data.user.admin_mfa_recovery_codes');
 
