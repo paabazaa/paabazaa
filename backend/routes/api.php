@@ -17,10 +17,17 @@ use App\Http\Controllers\Api\SearchController;
 use Illuminate\Support\Facades\Route;
 
 // Public routes
-Route::post('/auth/register', [AuthController::class, 'register']);
-Route::post('/auth/login', [AuthController::class, 'login']);
-Route::post('/auth/forgot-password', [AuthController::class, 'forgotPassword']);
-Route::post('/auth/reset-password', [AuthController::class, 'resetPassword']);
+Route::post('/auth/register', [AuthController::class, 'register'])->middleware('throttle:5,1');
+Route::post('/auth/login', [AuthController::class, 'login'])->middleware('throttle:5,1');
+Route::post('/auth/forgot-password', [AuthController::class, 'forgotPassword'])->middleware('throttle:3,1');
+Route::post('/auth/reset-password', [AuthController::class, 'resetPassword'])->middleware('throttle:5,1');
+Route::get('/auth/email/verify/{id}/{hash}', [AuthController::class, 'verifyEmail'])
+    ->middleware('signed')
+    ->name('verification.verify');
+
+// Payment gateways call these endpoints directly; never require a learner session.
+Route::post('/payments/webhook/stripe', [PaymentController::class, 'stripeWebhook'])->middleware('throttle:120,1');
+Route::post('/payments/webhook/paystack', [PaymentController::class, 'paystackWebhook'])->middleware('throttle:120,1');
 
 // Public course browsing
 Route::get('/categories', [CategoryController::class, 'index']);
@@ -49,7 +56,7 @@ Route::get('/search/popular', [SearchController::class, 'popularSearches']);
 Route::get('/search/trending', [SearchController::class, 'trendingTopics']);
 
 // AI routes (public but require auth for personalized features)
-Route::middleware('auth:sanctum')->group(function () {
+Route::middleware(['auth:sanctum', 'throttle:10,1'])->group(function () {
     Route::post('/ai/recommend-courses', [AiController::class, 'recommendCourses']);
     Route::post('/ai/explain-topic', [AiController::class, 'explainTopic']);
     Route::post('/ai/generate-study-plan', [AiController::class, 'generateStudyPlan']);
@@ -68,7 +75,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::put('/auth/password', [AuthController::class, 'updatePassword']);
     Route::post('/auth/avatar', [AuthController::class, 'uploadAvatar']);
     Route::post('/auth/email/verify', [AuthController::class, 'sendVerificationEmail']);
-    Route::get('/auth/email/verify/{id}/{hash}', [AuthController::class, 'verifyEmail'])->name('verification.verify');
+    Route::post('/auth/email/verify', [AuthController::class, 'sendVerificationEmail'])->middleware('throttle:3,1');
 
     // User dashboard
     Route::get('/dashboard', [UserController::class, 'dashboard']);
@@ -124,8 +131,6 @@ Route::middleware('auth:sanctum')->group(function () {
 
     // Payments
     Route::post('/payments/checkout', [PaymentController::class, 'checkout']);
-    Route::post('/payments/webhook/stripe', [PaymentController::class, 'stripeWebhook']);
-    Route::post('/payments/webhook/paystack', [PaymentController::class, 'paystackWebhook']);
     Route::get('/payments/{payment}', [PaymentController::class, 'show']);
     Route::get('/payments/{payment}/receipt', [PaymentController::class, 'receipt']);
 
