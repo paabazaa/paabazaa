@@ -309,9 +309,130 @@ class PaymentController extends Controller
             $this->handleStripePaymentSuccess($event['data']['object']);
         } elseif ($event['type'] === 'payment_intent.payment_failed') {
             $this->handleStripePaymentFailed($event['data']['object']);
+        } elseif ($event['type'] === 'refund.updated') {
+            $this->handleStripeRefundUpdated($event['data']['object']);
         }
 
         return response()->json(['success' => true]);
+    }
+
+    private function handleStripeRefundUpdated(array $refund): void
+    {
+        if (($refund['status'] ?? null) !== 'succeeded' || empty($refund['payment_intent']) || empty($refund['id'])) {
+            return;
+        }
+
+        $payment = Payment::where('gateway', 'stripe')
+            ->where('gateway_transaction_id', $refund['payment_intent'])
+            ->first();
+
+        if (!$payment || strtoupper((string) ($refund['currency'] ?? '')) !== strtoupper($payment->currency)) {
+            return;
+        }
+
+        $this->applyConfirmedRefund(
+            $payment,
+            (int) ($refund['amount'] ?? 0),
+            (string) $refund['currency'],
+            (string) $refund['id']
+        );
+    }
+
+    private function handlePaystackRefundProcessed(array $data): void
+    {
+        $refundId = $data['id'] ?? null;
+        if (!$refundId) return;
+
+        $secret = config('services.paystack.secret');
+        if (!$secret) return;
+
+        try {
+            $verified = Http::withToken($secret)->acceptJson()->timeout(15)
+                ->get('https://api.paystack.co/refund/' . rawurlencode((string) $refundId))
+                ->throw()->json();
+        } catch (\\Throwable $exception) {
+            Log::warning('Paystack refund verification request failed', ['refund_id' => $refundId]);
+            return;
+        }
+
+        $refund = $verified['data'] ?? [];
+        $reference = $refund['transaction']['reference']
+            ?? $refund['transaction_reference']
+            ?? $data['transaction_reference']
+            ?? null;
+
+        if (empty($verified['status']) || !in_array($refund['status'] ?? '', ['processed', 'success'], true) || !$reference) {
+            return;
+        }
+
+        $payment = Payment::where('payment_reference', $reference)
+            ->whereIn('gateway', ['paystack', 'mobile_money'])
+            ->first();
+
+        if (!$payment || strtoupper((string) ($refund['currency'] ?? '')) !== strtoupper($payment->currency)) {
+            return;
+        }
+
+        $this->applyConfirmedRefund(
+            $payment,
+            (int) ($refund['amount'] ?? 0),
+            (string) $refund['currency'],
+            (string) $refundId
+        );
+    }
+
+    private function applyConfirmedRefund(Payment $payment, int $minorAmount, string $currency, string $refundId): void
+    {
+        if ($minorAmount <= 0) return;
+
+        DB::transaction(function () use ($payment, $minorAmount, $currency, $refundId) {
+            $locked = Payment::whereKey($payment->id)->lockForUpdate()->first();
+            if (!$locked || !in_array($locked->status, ['completed', 'refunded'], true)) return;
+
+            $metadata = $locked->metadata ?? [];
+            $requests = $metadata['refund_requests'] ?? [];
+            $matched = false;
+
+            foreach ($requests as &$request) {
+                if ((string) ($request['provider_refund_id'] ?? '') === $refundId) {
+                    if (($request['status'] ?? null) === 'succeeded') return;
+                    $request['status'] = 'succeeded';
+                    $request['confirmed_at'] = now()->toISOString();
+                    $matched = true;
+                    break;
+                }
+            }
+            unset($request);
+
+            if (!$matched) return;
+
+            $metadata['refund_requests'] = $requests;
+            $factor = in_array(strtoupper($currency), ['BIF', 'CLP', 'DJF', 'GNF', 'JPY', 'KMF', 'KRW', 'MGA', 'PYG', 'RWF', 'UGX', 'VND', 'VUV', 'XAF', 'XOF', 'XPF'], true) ? 1 : 100;
+            $metadata['refund_amount_confirmed'] = collect($requests)
+                ->where('status', 'succeeded')
+                ->sum(fn ($item) => (float) ($item['amount'] ?? 0));
+
+            $fullRefund = $metadata['refund_amount_confirmed'] >= (float) $locked->amount;
+            $locked->update([
+                'status' => $fullRefund ? 'refunded' : 'completed',
+                'refunded_at' => $fullRefund ? now() : null,
+                'metadata' => $metadata,
+            ]);
+
+            if ($fullRefund && $locked->course_id) {
+                Enrollment::where('user_id', $locked->user_id)
+                    ->where('course_id', $locked->course_id)
+                    ->where('status', 'active')
+                    ->update(['status' => 'refunded']);
+            }
+
+            if ($fullRefund && $locked->learning_path_id) {
+                \\App\\Models\\LearningPathEnrollment::where('user_id', $locked->user_id)
+                    ->where('learning_path_id', $locked->learning_path_id)
+                    ->where('status', 'active')
+                    ->update(['status' => 'refunded']);
+            }
+        });
     }
 
     private function handleStripePaymentSuccess(array $paymentIntent): void
@@ -388,6 +509,8 @@ class PaymentController extends Controller
             $this->handlePaystackChargeSuccess($event['data']);
         } elseif ($event['event'] === 'charge.failed') {
             $this->handlePaystackChargeFailed($event['data']);
+        } elseif ($event['event'] === 'refund.processed') {
+            $this->handlePaystackRefundProcessed($event['data']);
         }
 
         return response()->json(['success' => true]);
