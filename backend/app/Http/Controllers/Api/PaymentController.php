@@ -15,6 +15,8 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
 class PaymentController extends Controller
@@ -143,8 +145,20 @@ class PaymentController extends Controller
             ],
         ]);
 
-        // Generate client token / payment intent based on gateway
-        $clientData = $this->prepareGatewayPayment($payment, $request->payment_method, $user);
+        // Initialize the real provider transaction. Never return simulated checkout credentials.
+        try {
+            $clientData = $this->prepareGatewayPayment($payment, $request->payment_method, $user);
+        } catch (\Throwable $exception) {
+            $payment->update(['status' => 'failed', 'failure_reason' => 'Gateway initialization failed']);
+            Log::error('Payment gateway initialization failed', [
+                'payment_reference' => $payment->payment_reference,
+                'gateway' => $request->payment_method,
+            ]);
+            return response()->json([
+                'success' => false,
+                'message' => 'Payment provider is temporarily unavailable. Please try again later.',
+            ], 502);
+        }
 
         return response()->json([
             'success' => true,
@@ -161,49 +175,81 @@ class PaymentController extends Controller
 
     private function prepareGatewayPayment(Payment $payment, string $gateway, User $user): array
     {
-        switch ($gateway) {
-            case 'stripe':
-                // In production, create Stripe PaymentIntent
-                // $stripe = new \Stripe\StripeClient(config('services.stripe.secret'));
-                // $intent = $stripe->paymentIntents->create([
-                //     'amount' => $payment->amount * 100, // cents
-                //     'currency' => strtolower($payment->currency),
-                //     'metadata' => ['payment_reference' => $payment->payment_reference],
-                //     'receipt_email' => $user->email,
-                // ]);
-                // return ['payment_intent' => $intent->client_secret];
+        if ($gateway === 'stripe') {
+            $secret = config('services.stripe.secret');
+            if (!$secret) throw new \RuntimeException('Stripe is not configured.');
 
-                return [
-                    'payment_intent' => 'pi_test_' . Str::random(24),
-                    'publishable_key' => config('services.stripe.key'),
-                ];
+            $intent = Http::withToken($secret)->asForm()->timeout(20)->post('https://api.stripe.com/v1/payment_intents', [
+                'amount' => $this->toMinorUnits((float) $payment->amount, $payment->currency),
+                'currency' => strtolower($payment->currency),
+                'automatic_payment_methods[enabled]' => 'true',
+                'metadata[payment_reference]' => $payment->payment_reference,
+                'receipt_email' => $user->email,
+            ])->throw()->json();
 
-            case 'paystack':
-                // In production, initialize Paystack transaction
-                // $paystack = new \Paystack(config('services.paystack.secret'));
-                // $response = $paystack->transaction->initialize([
-                //     'amount' => $payment->amount * 100, // kobo
-                //     'email' => $user->email,
-                //     'reference' => $payment->payment_reference,
-                //     'currency' => $payment->currency,
-                //     'callback_url' => config('app.url') . '/payment/callback',
-                // ]);
-                // return ['redirect_url' => $response['data']['authorization_url']];
+            if (empty($intent['id']) || empty($intent['client_secret'])) {
+                throw new \RuntimeException('Stripe did not return a valid PaymentIntent.');
+            }
 
-                return [
-                    'redirect_url' => 'https://checkout.paystack.com/test_' . Str::random(20),
-                    'paystack_key' => config('services.paystack.public_key'),
-                ];
-
-            case 'mobile_money':
-                // In production, charge mobile money via Paystack
-                return [
-                    'redirect_url' => 'https://checkout.paystack.com/mobile_money_test_' . Str::random(20),
-                ];
-
-            default:
-                return [];
+            return [
+                'payment_intent' => $intent['client_secret'],
+                'payment_intent_id' => $intent['id'],
+                'publishable_key' => config('services.stripe.key'),
+            ];
         }
+
+        if (in_array($gateway, ['paystack', 'mobile_money'], true)) {
+            $secret = config('services.paystack.secret');
+            if (!$secret) throw new \RuntimeException('Paystack is not configured.');
+
+            $response = Http::withToken($secret)->acceptJson()->timeout(20)
+                ->post('https://api.paystack.co/transaction/initialize', [
+                    'email' => $user->email,
+                    'amount' => (int) round(((float) $payment->amount) * 100),
+                    'currency' => strtoupper($payment->currency),
+                    'reference' => $payment->payment_reference,
+                    'callback_url' => config('app.frontend_url', config('app.url')) . '/payment/callback',
+                    'metadata' => ['payment_reference' => $payment->payment_reference, 'user_id' => $user->id],
+                ])->throw()->json();
+
+            if (empty($response['status']) || empty($response['data']['authorization_url'])) {
+                throw new \RuntimeException('Paystack did not return a valid checkout URL.');
+            }
+
+            return [
+                'redirect_url' => $response['data']['authorization_url'],
+                'paystack_key' => config('services.paystack.public_key'),
+            ];
+        }
+
+        throw new \RuntimeException('Unsupported payment gateway.');
+    }
+
+    private function toMinorUnits(float $amount, string $currency): int
+    {
+        $zeroDecimal = ['BIF', 'CLP', 'DJF', 'GNF', 'JPY', 'KMF', 'KRW', 'MGA', 'PYG', 'RWF', 'UGX', 'VND', 'VUV', 'XAF', 'XOF', 'XPF'];
+        return (int) round($amount * (in_array(strtoupper($currency), $zeroDecimal, true) ? 1 : 100));
+    }
+
+    private function validStripeSignature(string $payload, ?string $header, ?string $secret): bool
+    {
+        if (!$header || !$secret) return false;
+        $timestamp = null;
+        $signatures = [];
+
+        foreach (explode(',', $header) as $part) {
+            [$key, $value] = array_pad(explode('=', trim($part), 2), 2, null);
+            if ($key === 't') $timestamp = $value;
+            if ($key === 'v1' && $value) $signatures[] = $value;
+        }
+
+        if (!$timestamp || !ctype_digit((string) $timestamp) || abs(now()->timestamp - (int) $timestamp) > 300) return false;
+
+        $expected = hash_hmac('sha256', $timestamp . '.' . $payload, $secret);
+        foreach ($signatures as $signature) {
+            if (hash_equals($expected, $signature)) return true;
+        }
+        return false;
     }
 
     public function stripeWebhook(Request $request): JsonResponse
