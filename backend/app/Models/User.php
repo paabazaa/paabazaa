@@ -34,6 +34,7 @@ class User extends Authenticatable implements MustVerifyEmail
             'is_active' => 'boolean',
             'admin_mfa_enabled' => 'boolean',
             'admin_mfa_secret' => 'encrypted',
+            'admin_mfa_last_used_counter' => 'integer',
         ];
     }
 
