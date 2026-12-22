@@ -10,9 +10,9 @@
 
 The existing Next.js 16 / Laravel 12 application was retained. Targeted changes address registration verification bypass, lesson HTML injection, draft-course and assessment access, payment initialization and webhook trust, coupon eligibility/race conditions, AI input boundaries, public instructor email exposure, API throttling, token lifetime and CORS configuration.
 
-At commit `b12f0b490fe51ae632b20cc718b70f5203503880`, the backend CI matrix passed on PHP 8.2, 8.3 and 8.4: **37 tests passed, 409 assertions per matrix job**. The suite now covers provider checkout/webhook test flows, unsigned verification links, coupon scope, unpublished lesson/assessment access, expired subscription access, answer-key disclosure and instructor ownership of assessment results. GitHub's repository-history secret scan also passed; the frontend source security scan passed across 41 files. The branch also revokes API tokens before administrator account deletion, defaults session cookies to Secure in production, adds login/register/MFA screens, and adds a Suspense boundary for search query parameters. The latest frontend build and full CI are still pending.
+At commit `b12f0b490fe51ae632b20cc718b70f5203503880`, the backend CI matrix passed on PHP 8.2, 8.3 and 8.4: **37 tests passed, 409 assertions per matrix job**. The suite now covers provider checkout/webhook test flows, unsigned verification links, coupon scope, unpublished lesson/assessment access, expired subscription access, answer-key disclosure and instructor ownership of assessment results. GitHub's repository-history secret scan also passed; the frontend source security scan passed across 49 files. The branch also revokes API tokens before administrator account deletion, defaults session cookies to Secure in production, adds login/register/MFA screens, and adds a Suspense boundary for search query parameters. The latest frontend build and full CI are still pending.
 
-**Production decision: NO-GO.** Real provider sandbox deliveries, administrator MFA end-to-end and database concurrency tests remain outstanding. Frontend type-check/lint passed; the production build was rerun after fixing a prerender issue and was still in progress at the last check.
+**Production decision: NO-GO.** Real provider sandbox deliveries, administrator MFA end-to-end and database concurrency tests remain outstanding. Frontend lint/type-check and the production build are being rerun after the auth screens, Suspense boundaries and lint workflow paths were corrected; do not claim the current full build green until its CI job completes.
 
 ## Reassessment of the 14 original categories
 
@@ -165,10 +165,10 @@ No existing migrations were rewritten. Run migrations in staging and verify roll
 
 Additional CI evidence:
 - Repository-history secret scan: PASS at commit `93bf7f7`.
-- Frontend source security scan: PASS (41 files).
+- Frontend source security scan: PASS (49 files scanned).
 - Frontend security source scan: PASS (49 source files scanned at commit `b12f0b4`). Lint/type-check passed on the previous completed frontend run; the latest workflow rerun is checking the newly added auth screens, search Suspense boundary and corrected lint file list.
 - Production build: earlier failed because `Footer.tsx` read `new Date()` during prerender; replaced with a stable year to remove the prerender-time clock read. The rerun was still in progress at last inspection.
-- Latest branch commit `0587a2a` adds token revocation before admin deletion; its CI run is queued/pending.
+- Latest branch commit `f17361b` updates the remediation report; the current source/workflow CI reruns are queued/pending.
 
 Covered by the backend suite:
 - invalid Stripe and Paystack webhook signatures rejected;
