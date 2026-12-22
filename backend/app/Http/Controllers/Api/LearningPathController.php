@@ -124,7 +124,7 @@ class LearningPathController extends Controller
             return response()->json(['success' => false, 'message' => 'This learning path has no published courses'], 422);
         }
 
-        $priceTotal = (float) $courses->sum('price');
+        $priceTotal = (float) $courses->sum(fn ($course) => $course->effective_price);
         if ($priceTotal > 0) {
             return response()->json([
                 'success' => false,
@@ -144,17 +144,24 @@ class LearningPathController extends Controller
             }
 
             foreach ($courses as $course) {
-                Enrollment::firstOrCreate(
-                    ['user_id' => $user->id, 'course_id' => $course->id],
-                    [
+                $courseEnrollment = Enrollment::firstOrNew([
+                    'user_id' => $user->id,
+                    'course_id' => $course->id,
+                ]);
+
+                if (!$courseEnrollment->exists
+                    || in_array($courseEnrollment->status, ['refunded', 'expired', 'dropped'], true)) {
+                    $courseEnrollment->fill([
                         'status' => 'active',
                         'enrollment_type' => 'free',
                         'price_paid' => 0,
                         'currency' => $course->currency ?? 'USD',
+                        'expires_at' => null,
                         'enrolled_at' => now(),
                         'started_at' => now(),
-                    ]
-                );
+                    ]);
+                    $courseEnrollment->save();
+                }
             }
 
             return $pathEnrollment->fresh('learningPath.courses');
