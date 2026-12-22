@@ -976,4 +976,25 @@ class SecurityRemediationTest extends TestCase
         $this->assertFalse($coupon->fresh()->canUserUse($user->id));
     }
 
+
+    public function test_admin_mfa_setup_secret_is_stable_until_confirmed(): void
+    {
+        $adminRole = Role::where('name', 'admin')->firstOrFail();
+        $admin = User::factory()->create([
+            'role_id' => $adminRole->id,
+            'admin_mfa_enabled' => false,
+        ]);
+
+        Sanctum::actingAs($admin, ['mfa:setup']);
+        $firstSecret = $this->postJson('/api/admin/mfa/setup')
+            ->assertOk()
+            ->json('data.secret');
+        $secondSecret = $this->postJson('/api/admin/mfa/setup')
+            ->assertOk()
+            ->json('data.secret');
+
+        $this->assertSame($firstSecret, $secondSecret);
+        $this->assertSame($firstSecret, $admin->fresh()->admin_mfa_secret);
+    }
+
 }
