@@ -16,6 +16,7 @@ use App\Models\Payment;
 use App\Models\Assessment;
 use App\Models\AssessmentAttempt;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Notification;
 use Laravel\Sanctum\Sanctum;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use App\Http\Middleware\RequireAdminMfa;
@@ -664,6 +665,55 @@ class SecurityRemediationTest extends TestCase
             'subscription_id' => $plan->id,
             'status' => 'active',
         ]);
+    }
+
+
+    public function test_registration_sends_verification_and_does_not_issue_a_token(): void
+    {
+        Notification::fake();
+
+        $response = $this->postJson('/api/auth/register', [
+            'name' => 'New Learner',
+            'email' => 'new-learner-' . uniqid() . '@example.test',
+            'password' => 'StrongPassword123!',
+            'password_confirmation' => 'StrongPassword123!',
+            'timezone' => 'Africa/Accra',
+            'language' => 'en',
+        ])->assertCreated();
+
+        $this->assertDatabaseHas('users', [
+            'email' => $response->json('data.user.email'),
+            'email_verified_at' => null,
+        ]);
+        $response->assertJsonMissingPath('data.token');
+        Notification::assertSentTo(
+            User::where('email', $response->json('data.user.email'))->firstOrFail(),
+            \\Illuminate\\Auth\\Notifications\\VerifyEmail::class
+        );
+    }
+
+    public function test_changing_email_revokes_existing_access_tokens(): void
+    {
+        Notification::fake();
+        $studentRole = Role::where('name', 'student')->firstOrFail();
+        $user = User::factory()->create(['role_id' => $studentRole->id]);
+        $user->createToken('before-email-change');
+
+        Sanctum::actingAs($user);
+        $this->putJson('/api/auth/profile', [
+            'email' => 'changed-' . uniqid() . '@example.test',
+        ])->assertOk();
+
+        $this->assertDatabaseCount('personal_access_tokens', 0);
+        $this->assertNull($user->fresh()->email_verified_at);
+    }
+
+    public function test_unknown_password_reset_email_receives_generic_success_response(): void
+    {
+        $this->postJson('/api/auth/forgot-password', [
+            'email' => 'not-registered-' . uniqid() . '@example.test',
+        ])->assertOk()
+            ->assertJsonPath('success', true);
     }
 
 }
