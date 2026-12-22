@@ -200,7 +200,7 @@ class LessonController extends Controller
         $enrollment->save();
 
         // Update user profile streak
-        $user->profile->updateStreak();
+        $user->profile?->updateStreak();
 
         return response()->json([
             'success' => true,
@@ -249,8 +249,8 @@ class LessonController extends Controller
         $enrollment->markLessonComplete($lesson);
 
         // Update user profile
-        $user->profile->incrementLearningTime($lesson->estimated_minutes);
-        $user->profile->updateStreak();
+        $user->profile?->incrementLearningTime($lesson->estimated_minutes);
+        $user->profile?->updateStreak();
 
         return response()->json([
             'success' => true,
