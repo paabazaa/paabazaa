@@ -97,6 +97,15 @@ class AuthController extends Controller
             ], 403);
         }
 
+        if (!$user->hasVerifiedEmail()) {
+            Auth::logout();
+            return response()->json([
+                'success' => false,
+                'message' => 'Please verify your email address',
+                'requires_verification' => true,
+            ], 403);
+        }
+
         if ($user->isAdmin() && $user->admin_mfa_enabled) {
             $otp = (string) $request->input('otp', '');
             $recoveryCode = (string) $request->input('recovery_code', '');
@@ -112,15 +121,6 @@ class AuthController extends Controller
                     'requires_mfa' => true,
                 ], 403);
             }
-        }
-
-        if (!$user->hasVerifiedEmail()) {
-            Auth::logout();
-            return response()->json([
-                'success' => false,
-                'message' => 'Please verify your email address',
-                'requires_verification' => true,
-            ], 403);
         }
 
         // Regenerate any stateful session ID after successful credential + MFA verification.
