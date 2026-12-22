@@ -21,7 +21,13 @@ class AssessmentController extends Controller
         $user = Auth::user();
         $course = $assessment->course;
 
-        // Check access
+        $isOwnerOrAdmin = $user->isAdmin()
+            || ($user->isInstructor() && (int) $course->instructor_id === (int) $user->id);
+
+        if ((!$assessment->isAvailable() || $course->status !== 'published') && !$isOwnerOrAdmin) {
+            return response()->json(['success' => false, 'message' => 'Assessment not found'], 404);
+        }
+
         $enrollment = Enrollment::where('user_id', $user->id)
             ->where('course_id', $course->id)
             ->whereIn('status', ['active', 'completed'])
@@ -31,9 +37,7 @@ class AssessmentController extends Controller
             $enrollment = null;
         }
 
-        $canAccess = $enrollment
-            || ($user->isInstructor() && $course->instructor_id === $user->id)
-            || $user->isAdmin();
+        $canAccess = $enrollment || $isOwnerOrAdmin;
 
         if (!$canAccess) {
             return response()->json([
@@ -72,6 +76,10 @@ class AssessmentController extends Controller
     {
         $user = Auth::user();
         $course = $assessment->course;
+
+        if ($course->status !== 'published' || !$assessment->isAvailable()) {
+            return response()->json(['success' => false, 'message' => 'Assessment is not available'], 404);
+        }
 
         $enrollment = Enrollment::where('user_id', $user->id)
             ->where('course_id', $course->id)
