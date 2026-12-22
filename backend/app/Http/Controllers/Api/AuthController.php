@@ -118,11 +118,19 @@ class AuthController extends Controller
             $user->tokens()->delete();
         }
 
-        $token = $user->createToken('auth-token')->plainTextToken;
+        $adminSetupRequired = $user->isAdmin() && !$user->admin_mfa_enabled;
+        $abilities = $adminSetupRequired
+            ? ['mfa:setup']
+            : ($user->isAdmin() ? ['admin:access'] : ['*']);
+
+        $token = $user->createToken('auth-token', $abilities)->plainTextToken;
 
         return response()->json([
             'success' => true,
-            'message' => 'Login successful',
+            'message' => $adminSetupRequired
+                ? 'Administrator MFA setup is required before accessing administrator features.'
+                : 'Login successful',
+            'requires_mfa_setup' => $adminSetupRequired,
             'data' => [
                 'user' => $user->load('role', 'profile'),
                 'token' => $token,
@@ -440,7 +448,12 @@ class AuthController extends Controller
         $user->admin_mfa_enabled = true;
         $user->save();
 
-        return response()->json(['success' => true, 'message' => 'Administrator MFA enabled']);
+        $token = $user->currentAccessToken();
+        if ($token instanceof PersonalAccessToken) {
+            $token->forceFill(['abilities' => ['admin:access']])->save();
+        }
+
+        return response()->json(['success' => true, 'message' => 'Administrator MFA enabled. This session now has administrator access.']);
     }
 
     private function verifyTotp(string $base32Secret, string $code): bool
