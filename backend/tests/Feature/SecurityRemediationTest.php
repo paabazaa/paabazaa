@@ -13,6 +13,7 @@ use App\Models\Lesson;
 use App\Models\Role;
 use App\Models\Subscription;
 use App\Models\Payment;
+use App\Models\UserSubscription;
 use App\Models\Assessment;
 use App\Models\AssessmentAttempt;
 use App\Models\Enrollment;
@@ -470,6 +471,47 @@ class SecurityRemediationTest extends TestCase
         ]));
 
         $this->assertFalse($enrollment->hasAccess());
+    }
+
+
+    public function test_expired_subscription_does_not_unlock_paid_course_curriculum(): void
+    {
+        $course = $this->createPublishedCourseWithPaidLesson();
+        $studentRole = Role::where('name', 'student')->firstOrFail();
+        $student = User::factory()->create(['role_id' => $studentRole->id]);
+        $plan = Subscription::create([
+            'name' => 'Expired Access Plan',
+            'slug' => 'expired-access-' . uniqid(),
+            'interval' => 'month',
+            'price' => 20,
+            'currency' => 'USD',
+            'is_active' => true,
+        ]);
+        $userSubscription = UserSubscription::create([
+            'user_id' => $student->id,
+            'subscription_id' => $plan->id,
+            'status' => 'active',
+            'current_period_start' => now()->subMonths(2),
+            'current_period_end' => now()->subDay(),
+        ]);
+        Enrollment::create([
+            'user_id' => $student->id,
+            'course_id' => $course->id,
+            'status' => 'active',
+            'enrollment_type' => 'subscription',
+            'user_subscription_id' => $userSubscription->id,
+            'price_paid' => 0,
+            'currency' => 'USD',
+            'expires_at' => now()->addDays(30),
+            'enrolled_at' => now()->subMonth(),
+        ]);
+
+        Sanctum::actingAs($student);
+        $detail = $this->getJson('/api/courses/' . $course->id)->assertOk();
+        $detail->assertJsonMissingPath('data.course.modules.0.lessons.0.content');
+
+        $curriculum = $this->getJson('/api/courses/' . $course->id . '/curriculum')->assertOk();
+        $curriculum->assertJsonMissingPath('data.0.lessons.0.content');
     }
 
 }
