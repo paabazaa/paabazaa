@@ -96,7 +96,7 @@ class SubscriptionController extends Controller
     {
         if ($gateway === 'stripe') {
             $secret = config('services.stripe.secret');
-            if (!$secret) throw new \\RuntimeException('Stripe is not configured.');
+            if (!$secret) throw new \RuntimeException('Stripe is not configured.');
 
             $response = Http::withToken($secret)->asForm()->timeout(20)
                 ->post('https://api.stripe.com/v1/payment_intents', [
@@ -109,7 +109,7 @@ class SubscriptionController extends Controller
                 ])->throw()->json();
 
             if (empty($response['id']) || empty($response['client_secret'])) {
-                throw new \\RuntimeException('Stripe did not return a valid PaymentIntent.');
+                throw new \RuntimeException('Stripe did not return a valid PaymentIntent.');
             }
 
             return [
@@ -121,7 +121,7 @@ class SubscriptionController extends Controller
 
         if (in_array($gateway, ['paystack', 'mobile_money'], true)) {
             $secret = config('services.paystack.secret');
-            if (!$secret) throw new \\RuntimeException('Paystack is not configured.');
+            if (!$secret) throw new \RuntimeException('Paystack is not configured.');
 
             $response = Http::withToken($secret)->acceptJson()->timeout(20)
                 ->post('https://api.paystack.co/transaction/initialize', [
@@ -138,7 +138,7 @@ class SubscriptionController extends Controller
                 ])->throw()->json();
 
             if (empty($response['status']) || empty($response['data']['authorization_url'])) {
-                throw new \\RuntimeException('Paystack did not return a valid checkout URL.');
+                throw new \RuntimeException('Paystack did not return a valid checkout URL.');
             }
 
             return [
@@ -147,7 +147,7 @@ class SubscriptionController extends Controller
             ];
         }
 
-        throw new \\RuntimeException('Unsupported payment gateway.');
+        throw new \RuntimeException('Unsupported payment gateway.');
     }
 
     private function toMinorUnits(float $amount, string $currency): int
