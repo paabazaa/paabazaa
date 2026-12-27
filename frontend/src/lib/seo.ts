@@ -40,7 +40,7 @@ export const pages: Record<string, PageInfo> = {
   '/affiliates': { title: 'Affiliates', description: 'LearnHub partner programme details are being written. Because every course on the platform is free, there are no paid referrals at this time.', noindex: true },
   '/pricing': { title: 'Pricing: every course is free', description: 'Every LearnHub course, assessment and certificate is free. There is no credit card, no subscription and nothing to pay, now or later.' },
   '/accessibility': { title: 'Accessibility', description: 'How LearnHub is built to be accessible, what we do for screen reader and keyboard users, and how to report a problem you find.' },
-  '/privacy': { title: 'Privacy Policy', description: 'How LearnHub collects, uses and protects your information, including your account details, photo, learning activity and certificates.' },
+  '/privacy': { title: 'Privacy Policy', description: 'How LearnHub collects, uses, shares and protects your information, how long we keep it, and your rights under Ghana, UK and EU data protection law.' },
   '/terms': { title: 'Terms of Service', description: 'The rules for using LearnHub: your account, free courses, certificates and IDs, acceptable use and what to expect from us.' },
   '/cookies': { title: 'Cookie Policy', description: 'Which cookies and browser storage LearnHub uses, what analytics we load only if you accept, and how to change your choice.' },
   '/refunds': { title: 'Refund Policy', description: 'Every LearnHub course is free and we take no payments, so there is nothing to refund. Read what happens if that ever changes.' },
