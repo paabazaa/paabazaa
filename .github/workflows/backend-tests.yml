@@ -111,6 +111,12 @@ jobs:
       - name: Bad data is refused (constraints, RLS, audit log)
         run: psql -h 127.0.0.1 -U postgres -d paabazaa_ci -v ON_ERROR_STOP=1 -At -f backend/database/ops/behavior-test.sql | tee /tmp/behaviour.txt && grep -q "BEHAVIOUR CHECKS PASSED" /tmp/behaviour.txt
 
+      - name: Coupon limits hold under parallel requests
+        env:
+          PGHOST: 127.0.0.1
+          PGUSER: postgres
+        run: backend/database/ops/coupon-concurrency-test.sh paabazaa_ci
+
       - name: Seed test data
         working-directory: backend
         run: php artisan db:seed --force
@@ -129,8 +135,32 @@ jobs:
           scripts/db-backup.sh "$RUNNER_TEMP/backups"
           scripts/db-restore-test.sh "$(ls "$RUNNER_TEMP"/backups/*.dump | tail -1)"
 
+      - name: Security feature tests (payments, auth, MFA, drafts, XSS, AI, coupons)
+        working-directory: backend
+        run: php artisan test --testsuite=Feature --filter=Security
+
+      - name: Security unit tests and route audit
+        working-directory: backend
+        run: |
+          php artisan test --testsuite=Unit
+          php scripts/audit-routes.php --allow-missing-controllers
+
       - name: Migrations roll back and re-apply
         working-directory: backend
         run: |
-          php artisan migrate:rollback --step=11 --force
+          php artisan migrate:rollback --step=12 --force
           php artisan migrate --force
+
+  # Proves in a real browser that hostile lesson HTML cannot run script, through both sanitizers.
+  xss:
+    runs-on: ubuntu-latest
+    name: Browser XSS test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: 8.3
+          coverage: none
+      - run: npm install -g typescript && pip install playwright
+      - run: sudo apt-get update && sudo apt-get install -y google-chrome-stable || true
+      - run: python3 frontend/tests/xss/run.py

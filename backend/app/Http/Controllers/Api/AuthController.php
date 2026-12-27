@@ -61,7 +61,13 @@ class AuthController extends Controller
             throw $e;
         }
 
-        $token = $user->createToken('auth-token')->plainTextToken;
+        try {
+            $user->sendEmailVerificationNotification();
+        } catch (\Throwable $e) {
+            report($e); // a mail problem must not block registration; the person can ask for a new link
+        }
+
+        $token = $user->createToken('auth-token', ['*'], now()->addDay())->plainTextToken;
 
         return response()->json([
             'success' => true,
@@ -74,11 +80,14 @@ class AuthController extends Controller
         ], 201);
     }
 
+    /** Used to spend the same time on unknown emails as on real ones, so response time does not reveal which emails exist. */
+    private const DUMMY_HASH = '$2y$12$VkJTefXe6TXb2MJ5/W2rv.8EAWyLfAh4a/JXGybZIbXCEAr3bn5Ui';
+
     public function login(Request $request): JsonResponse
     {
         $validator = Validator::make($request->all(), [
-            'email' => 'required|string|email',
-            'password' => 'required|string',
+            'email' => 'required|string|email|max:255',
+            'password' => 'required|string|max:1024',
             'remember' => 'sometimes|boolean',
         ]);
 
@@ -90,17 +99,18 @@ class AuthController extends Controller
             ], 422);
         }
 
-        if (!Auth::attempt($request->only('email', 'password'), $request->boolean('remember'))) {
+        // Look the user up directly (no session): this API is token based.
+        $user = User::where('email', strtolower($request->email))->first();
+        $passwordOk = Hash::check($request->password, $user?->password ?? self::DUMMY_HASH);
+
+        if (!$user || !$passwordOk) {
             return response()->json([
                 'success' => false,
                 'message' => 'Invalid credentials',
             ], 401);
         }
 
-        $user = Auth::user();
-
         if (!$user->is_active) {
-            Auth::logout();
             return response()->json([
                 'success' => false,
                 'message' => 'Account is deactivated',
@@ -115,12 +125,32 @@ class AuthController extends Controller
             ], 403);
         }
 
-        // Revoke old tokens if not remember me
+        // Administrators need a second step. The password alone only gets a limited token.
+        if ($user->isAdmin()) {
+            $user->tokens()->where('name', '!=', \App\Http\Middleware\AdminMfa::TOKEN_NAME)->delete();
+            if ($user->two_factor_confirmed_at) {
+                $token = $user->createToken('mfa-pending', ['mfa:verify'], now()->addMinutes(10))->plainTextToken;
+
+                return response()->json([
+                    'success' => true,
+                    'message' => 'Enter the code from your authenticator app',
+                    'data' => ['mfa_required' => true, 'mfa_token' => $token],
+                ]);
+            }
+            $token = $user->createToken('mfa-setup', ['mfa:setup'], now()->addMinutes(30))->plainTextToken;
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Set up two-step verification to continue',
+                'data' => ['mfa_setup_required' => true, 'mfa_token' => $token],
+            ]);
+        }
+
+        // Without "remember me", sign out every other device and keep the token short-lived.
         if (!$request->boolean('remember')) {
             $user->tokens()->delete();
         }
-
-        $token = $user->createToken('auth-token')->plainTextToken;
+        $token = $user->createToken('auth-token', ['*'], now()->addDays($request->boolean('remember') ? 30 : 1))->plainTextToken;
 
         return response()->json([
             'success' => true,
@@ -193,7 +223,19 @@ class AuthController extends Controller
 
         $user = $request->user();
         $user->fill($request->only(['name', 'email']));
+        $emailChanged = $user->isDirty('email');
+        if ($emailChanged) {
+            $user->email_verified_at = null; // the new address must be proven too
+        }
         $user->save();
+        if ($emailChanged) {
+            $user->tokens()->where('id', '!=', $user->currentAccessToken()->id)->delete();
+            try {
+                $user->sendEmailVerificationNotification();
+            } catch (\Throwable $e) {
+                report($e);
+            }
+        }
 
         $profile = $user->profile;
         if (!$profile) {
@@ -300,34 +342,46 @@ class AuthController extends Controller
         ]);
     }
 
-    public function verifyEmail(Request $request): JsonResponse
+    /**
+     * Opened from the link in the email (no login). The route is "signed" (Laravel checks the signature and expiry)
+     * and the hash must match this user's email, so only the person who received the email can verify it.
+     */
+    public function verifyEmail(Request $request, string $id, string $hash): \Illuminate\Http\RedirectResponse
     {
-        $user = $request->user();
+        $front = rtrim((string) config('app.frontend_url'), '/');
+        $user = User::find($id);
 
-        if ($user->hasVerifiedEmail()) {
-            return response()->json([
-                'success' => true,
-                'message' => 'Email already verified',
-            ]);
+        if (!$user || !hash_equals(sha1($user->getEmailForVerification()), $hash)) {
+            return redirect($front . '/login?verified=0');
         }
 
-        if ($user->markEmailAsVerified()) {
+        if (!$user->hasVerifiedEmail() && $user->markEmailAsVerified()) {
             event(new \Illuminate\Auth\Events\Verified($user));
         }
 
-        return response()->json([
-            'success' => true,
-            'message' => 'Email verified successfully',
-            'data' => [
-                'user' => $user->load('role', 'profile'),
-            ],
-        ]);
+        return redirect($front . '/login?verified=1');
+    }
+
+    /** For people who are not signed in and need a new verification email. Always answers the same, so it cannot be used to find out which emails exist. */
+    public function resendVerification(Request $request): JsonResponse
+    {
+        $request->validate(['email' => 'required|string|email|max:255']);
+        $user = User::where('email', strtolower($request->email))->first();
+        if ($user && !$user->hasVerifiedEmail()) {
+            try {
+                $user->sendEmailVerificationNotification();
+            } catch (\Throwable $e) {
+                report($e);
+            }
+        }
+
+        return response()->json(['success' => true, 'message' => 'If that address needs verifying, we sent a new link.']);
     }
 
     public function forgotPassword(Request $request): JsonResponse
     {
         $validator = Validator::make($request->all(), [
-            'email' => 'required|string|email|exists:users,email',
+            'email' => 'required|string|email|max:255',
         ]);
 
         if ($validator->fails()) {
@@ -338,13 +392,14 @@ class AuthController extends Controller
             ], 422);
         }
 
-        $status = \Password::sendResetLink(
-            $request->only('email')
-        );
+        // Same answer whether or not the address has an account, so this cannot be used to discover who is registered.
+        try {
+            \Password::sendResetLink($request->only('email'));
+        } catch (\Throwable $e) {
+            report($e);
+        }
 
-        return $status === \Password::RESET_LINK_SENT
-            ? response()->json(['success' => true, 'message' => 'Reset link sent to your email'])
-            : response()->json(['success' => false, 'message' => 'Unable to send reset link'], 500);
+        return response()->json(['success' => true, 'message' => 'If that email has an account, a reset link is on its way.']);
     }
 
     public function resetPassword(Request $request): JsonResponse

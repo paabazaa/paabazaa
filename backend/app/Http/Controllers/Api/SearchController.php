@@ -24,7 +24,7 @@ class SearchController extends Controller
         $level = $request->get('level');
         $priceType = $request->get('price_type');
         $sort = $request->get('sort', 'relevance');
-        $limit = min($request->get('limit', 20), 50);
+        $limit = $this->perPage($request, 20, 50, 'limit');
 
         if (strlen($query) < 2) {
             return response()->json([
@@ -44,7 +44,7 @@ class SearchController extends Controller
         // Search courses
         if (in_array($type, ['all', 'courses'])) {
             $courseQuery = Course::published()
-                ->with(['instructor', 'category'])
+                ->with(['instructor:id,name', 'category'])
                 ->withCount(['enrollments', 'reviews'])
                 ->withAvg('reviews', 'rating')
                 ->where(function ($q) use ($query) {
@@ -176,7 +176,7 @@ class SearchController extends Controller
     public function suggestions(Request $request): JsonResponse
     {
         $query = $request->get('q', '');
-        $limit = min($request->get('limit', 10), 20);
+        $limit = $this->perPage($request, 10, 20, 'limit');
 
         if (strlen($query) < 2) {
             return response()->json([

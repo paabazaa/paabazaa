@@ -1,5 +1,7 @@
 'use client';
 
+import { sanitizeHtml } from '@/lib/sanitizeHtml';
+import { safeHref } from '@/lib/safeUrl';
 import { useState, useEffect, useCallback } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
@@ -498,7 +500,7 @@ export default function LessonPage() {
               {/* Text Content */}
               {currentLesson.type === 'text' && currentLesson.content && (
                 <div className="prose prose-slate dark:prose-invert max-w-none mb-8">
-                  <div dangerouslySetInnerHTML={{ __html: currentLesson.content }} />
+                  <div dangerouslySetInnerHTML={{ __html: sanitizeHtml(currentLesson.content) }} />
                 </div>
               )}
 
@@ -537,7 +539,7 @@ export default function LessonPage() {
                       {currentLesson.resources.map((resource, index) => (
                         <Link
                           key={index}
-                          href={resource.url}
+                          href={safeHref(resource.url) || '#'}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="flex items-center gap-3 p-3 rounded-lg bg-slate-50 dark:bg-slate-800/50 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"

@@ -25,6 +25,8 @@ export const pages: Record<string, PageInfo> = {
   '/ai': { title: 'AI learning tools', description: 'Use the LearnHub AI learning tools to build a study plan and practise with questions that match the courses you are taking.', noindex: true },
   '/forums': { title: 'Community forums', description: 'Ask questions and share answers with other LearnHub learners in the community forums. Sign in to take part in a discussion.', noindex: true },
   '/register': { title: 'Create your free account', description: 'Create your free LearnHub account with your photo. You get a student ID, free courses, graded assessments and verified certificates.' },
+  '/forgot-password': { title: 'Reset your password', description: 'Request a link to reset your LearnHub password. Enter the email address of your account and we will send you instructions to choose a new one.', noindex: true },
+  '/reset-password': { title: 'Choose a new password', description: 'Choose a new password for your LearnHub account using the link we emailed you. Use at least eight characters with letters and numbers.', noindex: true },
   '/login': { title: 'Sign in', description: 'Sign in to your LearnHub account to continue your free courses, check your progress and view your certificates and student ID.', noindex: true },
   '/about': { title: 'About LearnHub', description: 'LearnHub is an online learning platform where every course is free, with graded assessments, verified certificates and student IDs.', noindex: true },
   '/contact': { title: 'Contact us', description: 'Send the LearnHub team a message with your question or feedback. Fill in the contact form and we will reply to you by email as soon as we can.' },

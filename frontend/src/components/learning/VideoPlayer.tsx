@@ -1,5 +1,6 @@
 'use client';
 
+import { safeHref } from '@/lib/safeUrl';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
@@ -239,16 +240,17 @@ export function VideoPlayer({
   const getPlaybackUrl = () => {
     switch (provider) {
       case 'mux':
-        return `https://stream.mux.com/${src}.m3u8`;
+        return `https://stream.mux.com/${encodeURIComponent(src)}.m3u8`;
       case 'cloudflare':
         const accountId = process.env.NEXT_PUBLIC_CLOUDFLARE_ACCOUNT_ID || '';
-        return `https://customer-${accountId}.cloudflarestream.com/${src}/manifest/video.m3u8`;
+        return `https://customer-${accountId}.cloudflarestream.com/${encodeURIComponent(src)}/manifest/video.m3u8`;
       case 'youtube':
-        return `https://www.youtube.com/embed/${src}`;
+        return `https://www.youtube.com/embed/${encodeURIComponent(src)}`;
       case 'vimeo':
-        return `https://player.vimeo.com/video/${src}`;
+        return `https://player.vimeo.com/video/${encodeURIComponent(src)}`;
       default:
-        return src;
+        // Only http(s)/relative media URLs: a javascript: URL in an iframe/video src would run in our origin.
+        return safeHref(src);
     }
   };
 

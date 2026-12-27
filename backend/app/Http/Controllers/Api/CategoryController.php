@@ -50,7 +50,7 @@ class CategoryController extends Controller
     public function courses(Category $category, Request $request): JsonResponse
     {
         $query = $category->courses()
-            ->with(['instructor', 'category'])
+            ->with(['instructor:id,name', 'category'])
             ->withCount(['enrollments', 'reviews'])
             ->withAvg('reviews', 'rating');
 
@@ -78,7 +78,7 @@ class CategoryController extends Controller
                 $query->latest('published_at');
         }
 
-        $perPage = min($request->get('per_page', 12), 50);
+        $perPage = $this->perPage($request, 12, 50, 'per_page');
         $courses = $query->paginate($perPage);
 
         return response()->json([
@@ -97,7 +97,7 @@ class CategoryController extends Controller
             $query->where('name', 'like', "%{$request->search}%");
         }
 
-        $perPage = min($request->get('per_page', 20), 100);
+        $perPage = $this->perPage($request, 20, 100, 'per_page');
         $categories = $query->paginate($perPage);
 
         return response()->json([

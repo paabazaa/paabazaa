@@ -64,7 +64,15 @@ class ApiClient {
             window.location.href = '/login';
           }
         }
-        throw new Error(data.message || 'An API error occurred');
+        // 403 from admin routes without a completed second step: sign in again.
+        if (response.status === 403 && data.mfa_required && typeof window !== 'undefined' && !window.location.pathname.includes('/login')) {
+          this.setToken(null);
+          window.location.href = '/login';
+        }
+        const err = new Error(data.message || 'An API error occurred') as Error & { status?: number; payload?: any };
+        err.status = response.status;
+        err.payload = data;
+        throw err;
       }
 
       return data;

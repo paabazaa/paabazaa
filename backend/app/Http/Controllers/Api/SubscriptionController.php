@@ -192,7 +192,7 @@ class SubscriptionController extends Controller
             $query->where('is_active', $request->boolean('is_active'));
         }
 
-        $perPage = min($request->get('per_page', 20), 100);
+        $perPage = $this->perPage($request, 20, 100, 'per_page');
         $subscriptions = $query->paginate($perPage);
 
         return response()->json([

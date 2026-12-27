@@ -24,7 +24,8 @@ class LessonController extends Controller
         $canAccess = false;
         $enrollment = null;
 
-        if ($lesson->is_free_preview) {
+        $owner = $user && (($user->isInstructor() && $course->instructor_id === $user->id) || $user->isAdmin());
+        if ($lesson->is_free_preview && ($course->status === 'published' || $owner)) {
             $canAccess = true;
         } elseif ($user) {
             $enrollment = Enrollment::where('user_id', $user->id)
@@ -79,7 +80,7 @@ class LessonController extends Controller
             ->where('status', 'active')
             ->first();
 
-        if (!$enrollment && !$lesson->is_free_preview && !($user->isInstructor() && $lesson->module->course->instructor_id === $user->id) && !$user->isAdmin()) {
+        if (!$enrollment && !($lesson->is_free_preview && $lesson->module->course->status === 'published') && !($user->isInstructor() && $lesson->module->course->instructor_id === $user->id) && !$user->isAdmin()) {
             return response()->json([
                 'success' => false,
                 'message' => 'Enrollment required',
@@ -258,6 +259,16 @@ class LessonController extends Controller
     }
 
     // Instructor methods
+    /** Lesson text is rich HTML written by instructors and shown to students, so it is cleaned before it is stored. */
+    private function cleanLessonData(array $data): array
+    {
+        if (array_key_exists('content', $data)) {
+            $data['content'] = \App\Services\HtmlSanitizer::clean($data['content']);
+        }
+
+        return $data;
+    }
+
     public function store(Request $request): JsonResponse
     {
         $user = Auth::user();
@@ -267,12 +278,14 @@ class LessonController extends Controller
             'title' => 'required|string|max:255',
             'description' => 'nullable|string',
             'type' => 'required|in:video,text,quiz,assignment,live,discussion,lab',
-            'video_url' => 'nullable|string|url',
+            'video_url' => 'nullable|string|url:http,https|max:2048',
             'video_provider' => 'nullable|in:mux,cloudflare,youtube,vimeo,self',
             'video_duration_seconds' => 'nullable|integer|min:0',
-            'content' => 'nullable|string',
-            'resources' => 'nullable|array',
-            'transcript' => 'nullable|array',
+            'content' => 'nullable|string|max:200000',
+            'resources' => 'nullable|array|max:50',
+            'resources.*.title' => 'nullable|string|max:255',
+            'resources.*.url' => 'nullable|string|url:http,https|max:2048',
+            'transcript' => 'nullable|array|max:5000',
             'sort_order' => 'nullable|integer',
             'is_free_preview' => 'boolean',
             'is_published' => 'boolean',
@@ -300,7 +313,7 @@ class LessonController extends Controller
         $maxOrder = $module->lessons()->max('sort_order') ?? 0;
 
         $lesson = $module->lessons()->create([
-            ...$validator->validated(),
+            ...$this->cleanLessonData($validator->validated()),
             'sort_order' => $request->sort_order ?? $maxOrder + 1,
         ]);
 
@@ -332,12 +345,14 @@ class LessonController extends Controller
             'title' => 'sometimes|string|max:255',
             'description' => 'nullable|string',
             'type' => 'sometimes|in:video,text,quiz,assignment,live,discussion,lab',
-            'video_url' => 'nullable|string|url',
+            'video_url' => 'nullable|string|url:http,https|max:2048',
             'video_provider' => 'nullable|in:mux,cloudflare,youtube,vimeo,self',
             'video_duration_seconds' => 'nullable|integer|min:0',
-            'content' => 'nullable|string',
-            'resources' => 'nullable|array',
-            'transcript' => 'nullable|array',
+            'content' => 'nullable|string|max:200000',
+            'resources' => 'nullable|array|max:50',
+            'resources.*.title' => 'nullable|string|max:255',
+            'resources.*.url' => 'nullable|string|url:http,https|max:2048',
+            'transcript' => 'nullable|array|max:5000',
             'sort_order' => 'nullable|integer',
             'is_free_preview' => 'boolean',
             'is_published' => 'boolean',
@@ -353,7 +368,7 @@ class LessonController extends Controller
             ], 422);
         }
 
-        $lesson->update($validator->validated());
+        $lesson->update($this->cleanLessonData($validator->validated()));
 
         // Update course stats
         $course = $lesson->module->course;

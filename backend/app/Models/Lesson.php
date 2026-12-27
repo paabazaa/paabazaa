@@ -30,6 +30,17 @@ class Lesson extends Model
         'estimated_minutes',
     ];
 
+    /**
+     * Rich text is cleaned every time it is read, so even content saved before the sanitizer existed
+     * (or written straight into the database) cannot carry script to a student's browser.
+     */
+    protected function content(): \Illuminate\Database\Eloquent\Casts\Attribute
+    {
+        return \Illuminate\Database\Eloquent\Casts\Attribute::get(
+            fn ($value) => $value === null ? null : \App\Services\HtmlSanitizer::clean($value)
+        );
+    }
+
     protected function casts(): array
     {
         return [

@@ -18,10 +18,17 @@ use Illuminate\Support\Facades\Route;
 
 // Public routes
 Route::post('/contact', [\App\Http\Controllers\Api\ContactController::class, 'store'])->middleware('throttle:5,1');
-Route::post('/auth/register', [AuthController::class, 'register']);
-Route::post('/auth/login', [AuthController::class, 'login']);
-Route::post('/auth/forgot-password', [AuthController::class, 'forgotPassword']);
-Route::post('/auth/reset-password', [AuthController::class, 'resetPassword']);
+Route::post('/auth/register', [AuthController::class, 'register'])->middleware('throttle:register');
+Route::post('/auth/login', [AuthController::class, 'login'])->middleware('throttle:login');
+Route::post('/auth/forgot-password', [AuthController::class, 'forgotPassword'])->middleware('throttle:password-reset');
+Route::post('/auth/reset-password', [AuthController::class, 'resetPassword'])->middleware('throttle:password-reset');
+Route::post('/auth/email/resend', [AuthController::class, 'resendVerification'])->middleware('throttle:password-reset');
+// Opened from the link in the email, so it has no login: the signed URL and the hash are the proof.
+Route::get('/auth/email/verify/{id}/{hash}', [AuthController::class, 'verifyEmail'])->middleware(['signed', 'throttle:verify-email'])->name('verification.verify');
+
+// Payment providers call these. They have no login, so each request must carry a valid provider signature.
+Route::post('/payments/webhook/stripe', [PaymentController::class, 'stripeWebhook'])->middleware('throttle:webhook');
+Route::post('/payments/webhook/paystack', [PaymentController::class, 'paystackWebhook'])->middleware('throttle:webhook');
 
 // Public course browsing
 Route::get('/categories', [CategoryController::class, 'index']);
@@ -50,7 +57,7 @@ Route::get('/search/popular', [SearchController::class, 'popularSearches']);
 Route::get('/search/trending', [SearchController::class, 'trendingTopics']);
 
 // AI routes (public but require auth for personalized features)
-Route::middleware(['auth:sanctum', 'audit.actor'])->group(function () {
+Route::middleware(['auth:sanctum', 'audit.actor', 'throttle:ai'])->group(function () {
     Route::post('/ai/recommend-courses', [AiController::class, 'recommendCourses']);
     Route::post('/ai/explain-topic', [AiController::class, 'explainTopic']);
     Route::post('/ai/generate-study-plan', [AiController::class, 'generateStudyPlan']);
@@ -68,8 +75,11 @@ Route::middleware(['auth:sanctum', 'audit.actor'])->group(function () {
     Route::put('/auth/profile', [AuthController::class, 'updateProfile']);
     Route::put('/auth/password', [AuthController::class, 'updatePassword']);
     Route::post('/auth/avatar', [AuthController::class, 'uploadAvatar']);
-    Route::post('/auth/email/verify', [AuthController::class, 'sendVerificationEmail']);
-    Route::get('/auth/email/verify/{id}/{hash}', [AuthController::class, 'verifyEmail'])->name('verification.verify');
+    Route::post('/auth/email/verify', [AuthController::class, 'sendVerificationEmail'])->middleware('throttle:verify-email');
+    // Administrator two-step sign-in (authenticator app)
+    Route::post('/auth/mfa/setup', [\App\Http\Controllers\Api\MfaController::class, 'setup'])->middleware('throttle:mfa');
+    Route::post('/auth/mfa/confirm', [\App\Http\Controllers\Api\MfaController::class, 'confirm'])->middleware('throttle:mfa');
+    Route::post('/auth/mfa/verify', [\App\Http\Controllers\Api\MfaController::class, 'verify'])->middleware('throttle:mfa');
 
     // User dashboard
     Route::get('/dashboard', [UserController::class, 'dashboard']);
@@ -131,8 +141,6 @@ Route::middleware(['auth:sanctum', 'audit.actor'])->group(function () {
 
     // Payments
     Route::post('/payments/checkout', [PaymentController::class, 'checkout'])->middleware('payments.enabled');
-    Route::post('/payments/webhook/stripe', [PaymentController::class, 'stripeWebhook'])->middleware('payments.enabled');
-    Route::post('/payments/webhook/paystack', [PaymentController::class, 'paystackWebhook'])->middleware('payments.enabled');
     Route::get('/payments/{payment}', [PaymentController::class, 'show'])->middleware('payments.enabled');
     Route::get('/payments/{payment}/receipt', [PaymentController::class, 'receipt'])->middleware('payments.enabled');
 
@@ -204,7 +212,7 @@ Route::middleware(['auth:sanctum', 'audit.actor', 'role:instructor,admin'])->pre
 });
 
 // Admin routes
-Route::middleware(['auth:sanctum', 'audit.actor', 'role:admin'])->prefix('admin')->group(function () {
+Route::middleware(['auth:sanctum', 'audit.actor', 'role:admin', 'admin.mfa'])->prefix('admin')->group(function () {
     // Users
     Route::get('/users', [UserController::class, 'adminIndex']);
     Route::get('/users/{user}', [UserController::class, 'adminShow']);

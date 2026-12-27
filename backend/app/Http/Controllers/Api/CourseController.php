@@ -21,7 +21,7 @@ class CourseController extends Controller
     public function index(Request $request): JsonResponse
     {
         $query = Course::published()
-            ->with(['instructor', 'category', 'modules.lessons'])
+            ->with(['instructor:id,name', 'category', 'modules.lessons'])
             ->withCount(['enrollments', 'reviews'])
             ->withAvg('reviews', 'rating');
 
@@ -68,7 +68,7 @@ class CourseController extends Controller
                 $query->latest('published_at');
         }
 
-        $perPage = min($request->get('per_page', 12), 50);
+        $perPage = $this->perPage($request, 12, 50, 'per_page');
         $courses = $query->paginate($perPage);
 
         return response()->json([
@@ -81,7 +81,7 @@ class CourseController extends Controller
     {
         $courses = Course::published()
             ->featured()
-            ->with(['instructor', 'category'])
+            ->with(['instructor:id,name', 'category'])
             ->withCount(['enrollments', 'reviews'])
             ->withAvg('reviews', 'rating')
             ->take(8)
@@ -96,7 +96,7 @@ class CourseController extends Controller
     public function search(Request $request): JsonResponse
     {
         $query = $request->get('q', '');
-        $limit = min($request->get('limit', 10), 50);
+        $limit = $this->perPage($request, 10, 50, 'limit');
 
         $courses = Course::published()
             ->where(function ($q) use ($query) {
@@ -104,7 +104,7 @@ class CourseController extends Controller
                   ->orWhere('short_description', 'like', "%{$query}%")
                   ->orWhereRaw('cast(skills_gained as text) like ?', ["%{$query}%"]);
             })
-            ->with(['instructor', 'category'])
+            ->with(['instructor:id,name', 'category'])
             ->withCount(['enrollments', 'reviews'])
             ->withAvg('reviews', 'rating')
             ->limit($limit)
@@ -118,7 +118,7 @@ class CourseController extends Controller
 
     public function show(Course $course): JsonResponse
     {
-        if ($course->status !== 'published' && !$course->instructor_id === Auth::id() && !Auth::user()?->isAdmin()) {
+        if ($course->status !== 'published' && !$this->canSeeUnpublished($course)) {
             return response()->json([
                 'success' => false,
                 'message' => 'Course not found',
@@ -126,7 +126,8 @@ class CourseController extends Controller
         }
 
         $course->load([
-            'instructor.profile',
+            'instructor:id,name',
+            'instructor.profile:id,user_id,avatar,headline,bio,website,linkedin,twitter,github',
             'category',
             'modules.lessons',
             'assessments',
@@ -139,15 +140,16 @@ class CourseController extends Controller
         // Check if user is enrolled
         $isEnrolled = false;
         $enrollment = null;
-        if (Auth::check()) {
-            $enrollment = Enrollment::where('user_id', Auth::id())
+        $viewer = $this->viewer();
+        if ($viewer) {
+            $enrollment = Enrollment::where('user_id', $viewer->id)
                 ->where('course_id', $course->id)
                 ->first();
             $isEnrolled = $enrollment !== null;
         }
 
         // Check if user can access (enrolled, instructor, or admin)
-        $canAccess = $isEnrolled || (Auth::check() && ($course->instructor_id === Auth::id() || Auth::user()->isAdmin()));
+        $canAccess = $isEnrolled || ($viewer && ($course->instructor_id === $viewer->id || $viewer->isAdmin()));
 
         return response()->json([
             'success' => true,
@@ -162,7 +164,7 @@ class CourseController extends Controller
 
     public function curriculum(Course $course): JsonResponse
     {
-        if ($course->status !== 'published' && !$course->instructor_id === Auth::id() && !Auth::user()?->isAdmin()) {
+        if ($course->status !== 'published' && !$this->canSeeUnpublished($course)) {
             return response()->json([
                 'success' => false,
                 'message' => 'Course not found',
@@ -182,9 +184,14 @@ class CourseController extends Controller
 
     public function reviews(Course $course, Request $request): JsonResponse
     {
-        $query = $course->reviews()->with('user.profile')->latest();
+        if ($course->status !== 'published' && !$this->canSeeUnpublished($course)) {
+            return response()->json(['success' => false, 'message' => 'Course not found'], 404);
+        }
 
-        $perPage = min($request->get('per_page', 10), 50);
+        // Public: show only the reviewer's name and picture, never email or personal details.
+        $query = $course->reviews()->with(['user:id,name', 'user.profile:id,user_id,avatar'])->latest();
+
+        $perPage = $this->perPage($request, 10, 50, 'per_page');
         $reviews = $query->paginate($perPage);
 
         return response()->json([
@@ -320,7 +327,7 @@ class CourseController extends Controller
             $query->where('status', $request->status);
         }
 
-        $perPage = min($request->get('per_page', 12), 50);
+        $perPage = $this->perPage($request, 12, 50, 'per_page');
         $courses = $query->paginate($perPage);
 
         return response()->json([
@@ -711,7 +718,7 @@ class CourseController extends Controller
             $query->where('status', $request->status);
         }
 
-        $perPage = min($request->get('per_page', 20), 100);
+        $perPage = $this->perPage($request, 20, 100, 'per_page');
         $courses = $query->paginate($perPage);
 
         return response()->json([

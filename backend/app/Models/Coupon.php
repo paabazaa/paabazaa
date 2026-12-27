@@ -4,6 +4,8 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
@@ -85,14 +87,47 @@ class Coupon extends Model
         return min($this->discount_value, $amount);
     }
 
-    public function recordUsage(int $userId, ?int $paymentId = null): void
+    /**
+     * Reserve one redemption for this payment. Atomic: the coupon row is locked, the limits are re-checked
+     * under the lock, and (on Postgres) the database enforces the same limits again with its own trigger.
+     * Returns false when the coupon is exhausted, expired or already used by this user.
+     */
+    public function redeem(int $userId, int $paymentId): bool
     {
-        $this->increment('used_count');
-        CouponUsage::create([
-            'coupon_id' => $this->id,
-            'user_id' => $userId,
-            'payment_id' => $paymentId,
-        ]);
+        try {
+            return DB::transaction(function () use ($userId, $paymentId) {
+                $locked = static::whereKey($this->id)->lockForUpdate()->first();
+                if (!$locked || !$locked->isValid() || !$locked->canUserUse($userId)) {
+                    return false;
+                }
+                CouponUsage::create(['coupon_id' => $locked->id, 'user_id' => $userId, 'payment_id' => $paymentId]);
+                $locked->increment('used_count');
+
+                return true;
+            });
+        } catch (QueryException $e) {
+            // 23505 = unique violation (already redeemed), 23514 = limit reached (database trigger)
+            if (in_array((string) $e->getCode(), ['23505', '23514'], true)) {
+                return false;
+            }
+            throw $e;
+        }
+    }
+
+    /** Give the redemption back when a payment fails, is cancelled or never completes. */
+    public static function release(int $paymentId): void
+    {
+        DB::transaction(function () use ($paymentId) {
+            $usage = CouponUsage::where('payment_id', $paymentId)->lockForUpdate()->first();
+            if (!$usage) {
+                return;
+            }
+            $coupon = static::whereKey($usage->coupon_id)->lockForUpdate()->first();
+            $usage->delete();
+            if ($coupon && $coupon->used_count > 0) {
+                $coupon->decrement('used_count');
+            }
+        });
     }
 
     public function getUserUsageCount(int $userId): int

@@ -24,6 +24,9 @@ class User extends Authenticatable implements MustVerifyEmail
     protected $hidden = [
         'password',
         'remember_token',
+        'two_factor_secret',
+        'two_factor_recovery_codes',
+        'two_factor_last_step',
     ];
 
     /** Always stored in lower case; see NormalizeEmail and the lower(email) unique index. */

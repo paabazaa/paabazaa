@@ -16,8 +16,9 @@ return Application::configure(basePath: dirname(__DIR__))
             'role' => \App\Http\Middleware\CheckRole::class,
             'audit.actor' => \App\Http\Middleware\SetAuditActor::class,
             'payments.enabled' => \App\Http\Middleware\PaymentsEnabled::class,
+            'admin.mfa' => \App\Http\Middleware\AdminMfa::class,
         ]);
-        $middleware->api(append: [\App\Http\Middleware\NormalizeEmail::class]);
+        $middleware->api(append: [\App\Http\Middleware\NormalizeEmail::class, \App\Http\Middleware\RestrictLimitedTokens::class]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         //

@@ -16,6 +16,10 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Support\Facades\Log;
+use App\Services\GatewayNotConfigured;
+use App\Services\PaymentGateway;
+use App\Services\WebhookSignature;
 
 class PaymentController extends Controller
 {
@@ -110,47 +114,69 @@ class PaymentController extends Controller
             ], 422);
         }
 
-        // Apply coupon if provided
-        $coupon = null;
-        $discount = 0;
+        $originalAmount = (float) $amount;
+
+        // Create the payment first, at the full server-calculated price.
+        $payment = DB::transaction(function () use ($request, $user, $course, $learningPath, $type, $amount, $currency, $originalAmount) {
+            return Payment::create([
+                'payment_reference' => 'PAY_' . Str::random(16),
+                'user_id' => $user->id,
+                'course_id' => $course?->id,
+                'learning_path_id' => $learningPath?->id,
+                'type' => $type,
+                'amount' => $amount,
+                'currency' => $currency,
+                'gateway' => $request->payment_method,
+                'status' => 'pending',
+                'metadata' => ['original_amount' => $originalAmount, 'discount' => 0, 'coupon_code' => null],
+            ]);
+        });
+
+        // Apply a coupon only if one redemption could be reserved atomically for this payment.
         if ($request->coupon_code) {
             $coupon = Coupon::where('code', $request->coupon_code)->first();
-            if ($coupon && $coupon->isValid() && $coupon->canUserUse($user->id)) {
-                $appliesTo = $course ? 'course' : 'learning_path';
-                $appliesId = $course?->id ?? $learningPath?->id;
-                if ($coupon->canApplyTo($appliesTo, $appliesId)) {
-                    $discount = $coupon->calculateDiscount($amount);
-                    $amount = max(0, $amount - $discount);
-                }
+            $appliesTo = $course ? 'course' : 'learning_path';
+            $appliesId = $course?->id ?? $learningPath?->id;
+            if ($coupon && $coupon->canApplyTo($appliesTo, $appliesId)
+                && $originalAmount >= (float) $coupon->minimum_amount
+                && $coupon->redeem($user->id, $payment->id)) {
+                $discount = round($coupon->calculateDiscount($originalAmount), 2);
+                $payment->update([
+                    'amount' => max(0, $originalAmount - $discount),
+                    'metadata' => array_merge($payment->metadata, ['discount' => $discount, 'coupon_code' => $coupon->code]),
+                ]);
             }
         }
 
-        // Create payment record
-        $payment = Payment::create([
-            'payment_reference' => 'PAY_' . Str::random(16),
-            'user_id' => $user->id,
-            'course_id' => $course?->id,
-            'learning_path_id' => $learningPath?->id,
-            'type' => $type,
-            'amount' => $amount,
-            'currency' => $currency,
-            'gateway' => $request->payment_method,
-            'status' => 'pending',
-            'metadata' => [
-                'original_amount' => $course?->effective_price ?? $learningPath?->courses()->sum('price') ?? 0,
-                'discount' => $discount,
-                'coupon_code' => $coupon?->code,
-            ],
-        ]);
+        // A coupon can bring the price to zero. Nothing is charged, so there is nothing to confirm with a provider.
+        if ((float) $payment->amount <= 0) {
+            $this->completePayment($payment, 'coupon-' . $payment->payment_reference, ['note' => 'fully discounted, no charge']);
 
-        // Generate client token / payment intent based on gateway
-        $clientData = $this->prepareGatewayPayment($payment, $request->payment_method, $user);
+            return response()->json([
+                'success' => true,
+                'message' => 'Enrolled. No payment was needed.',
+                'data' => ['payment' => $payment->fresh(), 'client_token' => null, 'payment_intent' => null, 'paystack_key' => null, 'redirect_url' => null],
+            ]);
+        }
+
+        try {
+            $clientData = $this->prepareGatewayPayment($payment, $request->payment_method, $user);
+        } catch (GatewayNotConfigured $e) {
+            $this->failPayment($payment, 'gateway_not_configured');
+
+            return response()->json(['success' => false, 'message' => 'This payment method is not available right now.'], 503);
+        } catch (\Throwable $e) {
+            report($e);
+            $this->failPayment($payment, 'gateway_error');
+
+            return response()->json(['success' => false, 'message' => 'We could not start the payment. Please try again.'], 502);
+        }
 
         return response()->json([
             'success' => true,
             'message' => 'Payment initialized',
             'data' => [
-                'payment' => $payment,
+                'payment' => $payment->fresh(),
                 'client_token' => $clientData['client_token'] ?? null,
                 'payment_intent' => $clientData['payment_intent'] ?? null,
                 'paystack_key' => $clientData['paystack_key'] ?? null,
@@ -159,195 +185,163 @@ class PaymentController extends Controller
         ]);
     }
 
+    /** Creates the real payment with the provider. There are no fake or test tokens here. */
     private function prepareGatewayPayment(Payment $payment, string $gateway, User $user): array
     {
+        $gw = app(PaymentGateway::class);
+
         switch ($gateway) {
             case 'stripe':
-                // In production, create Stripe PaymentIntent
-                // $stripe = new \Stripe\StripeClient(config('services.stripe.secret'));
-                // $intent = $stripe->paymentIntents->create([
-                //     'amount' => $payment->amount * 100, // cents
-                //     'currency' => strtolower($payment->currency),
-                //     'metadata' => ['payment_reference' => $payment->payment_reference],
-                //     'receipt_email' => $user->email,
-                // ]);
-                // return ['payment_intent' => $intent->client_secret];
-
-                return [
-                    'payment_intent' => 'pi_test_' . Str::random(24),
-                    'publishable_key' => config('services.stripe.key'),
-                ];
+                $intent = $gw->createStripeIntent($payment, $user);
+                return ['payment_intent' => $intent['payment_intent'], 'publishable_key' => config('services.stripe.key')];
 
             case 'paystack':
-                // In production, initialize Paystack transaction
-                // $paystack = new \Paystack(config('services.paystack.secret'));
-                // $response = $paystack->transaction->initialize([
-                //     'amount' => $payment->amount * 100, // kobo
-                //     'email' => $user->email,
-                //     'reference' => $payment->payment_reference,
-                //     'currency' => $payment->currency,
-                //     'callback_url' => config('app.url') . '/payment/callback',
-                // ]);
-                // return ['redirect_url' => $response['data']['authorization_url']];
-
-                return [
-                    'redirect_url' => 'https://checkout.paystack.com/test_' . Str::random(20),
-                    'paystack_key' => config('services.paystack.public_key'),
-                ];
+                return $gw->initializePaystack($payment, $user) + ['paystack_key' => config('services.paystack.public_key')];
 
             case 'mobile_money':
-                // In production, charge mobile money via Paystack
-                return [
-                    'redirect_url' => 'https://checkout.paystack.com/mobile_money_test_' . Str::random(20),
-                ];
+                return $gw->initializePaystack($payment, $user, 'mobile_money') + ['paystack_key' => config('services.paystack.public_key')];
 
             default:
                 return [];
         }
     }
 
+    /**
+     * Stripe calls this endpoint. It is public on purpose (Stripe has no login), so the signature is the lock:
+     * a request without a valid signature is rejected before anything is read from it.
+     */
     public function stripeWebhook(Request $request): JsonResponse
     {
         $payload = $request->getContent();
-        $sigHeader = $request->header('Stripe-Signature');
-        $endpointSecret = config('services.stripe.webhook_secret');
-
-        // In production, verify webhook signature
-        // $event = \Stripe\Webhook::constructEvent($payload, $sigHeader, $endpointSecret);
+        $verified = WebhookSignature::stripe($payload, $request->header('Stripe-Signature'), (string) config('services.stripe.webhook_secret'));
+        if (!$verified) {
+            return response()->json(['success' => false, 'message' => 'Invalid signature'], 400);
+        }
 
         $event = json_decode($payload, true);
-
-        if (!$event) {
+        if (!is_array($event) || !isset($event['type'])) {
             return response()->json(['success' => false], 400);
         }
 
-        // Handle the event
-        switch ($event['type']) {
-            case 'payment_intent.succeeded':
-                $this->handleStripePaymentSuccess($event['data']['object']);
-                break;
-            case 'payment_intent.payment_failed':
-                $this->handleStripePaymentFailed($event['data']['object']);
-                break;
+        $object = $event['data']['object'] ?? [];
+        $reference = $object['metadata']['payment_reference'] ?? null;
+        $payment = $reference ? Payment::where('payment_reference', $reference)->where('gateway', 'stripe')->first() : null;
+        if (!$payment) {
+            return response()->json(['success' => true]); // not ours; acknowledge so Stripe stops retrying
+        }
+
+        try {
+            if ($event['type'] === 'payment_intent.succeeded') {
+                // Do not trust the webhook body for the money: ask Stripe directly.
+                $report = app(PaymentGateway::class)->fetchStripeIntent((string) ($object['id'] ?? ''));
+                if ($report && PaymentGateway::reportMatches('stripe', $report, $payment)) {
+                    $this->completePayment($payment, (string) $report['id'], $report);
+                } else {
+                    Log::warning('Stripe payment did not match our record', ['payment' => $payment->payment_reference]);
+                    $this->failPayment($payment, 'verification_mismatch');
+                }
+            } elseif ($event['type'] === 'payment_intent.payment_failed') {
+                $this->failPayment($payment, $object['last_payment_error']['message'] ?? 'Payment failed');
+            }
+        } catch (\Throwable $e) {
+            report($e);
+
+            return response()->json(['success' => false], 500); // provider will retry
         }
 
         return response()->json(['success' => true]);
-    }
-
-    private function handleStripePaymentSuccess(array $paymentIntent): void
-    {
-        $reference = $paymentIntent['metadata']['payment_reference'] ?? null;
-        if (!$reference) return;
-
-        $payment = Payment::where('payment_reference', $reference)->first();
-        if (!$payment || $payment->status === 'completed') return;
-
-        DB::transaction(function () use ($payment, $paymentIntent) {
-            $payment->update([
-                'status' => 'completed',
-                'gateway_transaction_id' => $paymentIntent['id'],
-                'paid_at' => now(),
-                'gateway_response' => $paymentIntent,
-            ]);
-
-            $this->fulfillPurchase($payment);
-        });
-    }
-
-    private function handleStripePaymentFailed(array $paymentIntent): void
-    {
-        $reference = $paymentIntent['metadata']['payment_reference'] ?? null;
-        if (!$reference) return;
-
-        $payment = Payment::where('payment_reference', $reference)->first();
-        if (!$payment) return;
-
-        $payment->update([
-            'status' => 'failed',
-            'failure_reason' => $paymentIntent['last_payment_error']['message'] ?? 'Payment failed',
-            'gateway_response' => $paymentIntent,
-        ]);
     }
 
     public function paystackWebhook(Request $request): JsonResponse
     {
         $payload = $request->getContent();
-        $signature = $request->header('x-paystack-signature');
-        $secret = config('services.paystack.secret');
-
-        // In production, verify signature
-        // $hash = hash_hmac('sha512', $payload, $secret);
-        // if (!hash_equals($hash, $signature)) {
-        //     return response()->json(['success' => false], 400);
-        // }
+        $verified = WebhookSignature::paystack($payload, $request->header('x-paystack-signature'), (string) config('services.paystack.secret'));
+        if (!$verified) {
+            return response()->json(['success' => false, 'message' => 'Invalid signature'], 400);
+        }
 
         $event = json_decode($payload, true);
-
-        if (!$event || !isset($event['event'])) {
+        if (!is_array($event) || !isset($event['event'])) {
             return response()->json(['success' => false], 400);
         }
 
-        switch ($event['event']) {
-            case 'charge.success':
-                $this->handlePaystackChargeSuccess($event['data']);
-                break;
-            case 'charge.failed':
-                $this->handlePaystackChargeFailed($event['data']);
-                break;
+        $reference = $event['data']['reference'] ?? null;
+        $payment = $reference ? Payment::where('payment_reference', $reference)->whereIn('gateway', ['paystack', 'mobile_money'])->first() : null;
+        if (!$payment) {
+            return response()->json(['success' => true]);
+        }
+
+        try {
+            if ($event['event'] === 'charge.success') {
+                // Confirm with Paystack's own API before giving anything.
+                $report = app(PaymentGateway::class)->fetchPaystackTransaction($payment->payment_reference);
+                if ($report && PaymentGateway::reportMatches('paystack', $report, $payment)) {
+                    $this->completePayment($payment, (string) ($report['id'] ?? $payment->payment_reference), $report);
+                } else {
+                    Log::warning('Paystack payment did not match our record', ['payment' => $payment->payment_reference]);
+                    $this->failPayment($payment, 'verification_mismatch');
+                }
+            } elseif ($event['event'] === 'charge.failed') {
+                $this->failPayment($payment, $event['data']['gateway_response'] ?? 'Payment failed');
+            }
+        } catch (\Throwable $e) {
+            report($e);
+
+            return response()->json(['success' => false], 500);
         }
 
         return response()->json(['success' => true]);
     }
 
-    private function handlePaystackChargeSuccess(array $data): void
+    /** Marks a payment paid and gives the purchase. Safe to call twice: the second call changes nothing. */
+    private function completePayment(Payment $payment, string $transactionId, array $providerReport): void
     {
-        $reference = $data['reference'] ?? null;
-        if (!$reference) return;
-
-        $payment = Payment::where('payment_reference', $reference)->first();
-        if (!$payment || $payment->status === 'completed') return;
-
-        DB::transaction(function () use ($payment, $data) {
-            $payment->update([
+        DB::transaction(function () use ($payment, $transactionId, $providerReport) {
+            $locked = Payment::whereKey($payment->id)->lockForUpdate()->first();
+            if (!$locked || !in_array($locked->status, ['pending', 'processing'], true)) {
+                return; // already completed, failed, cancelled or refunded
+            }
+            $locked->update([
                 'status' => 'completed',
-                'gateway_transaction_id' => $data['id'] ?? null,
+                'gateway_transaction_id' => $transactionId,
                 'paid_at' => now(),
-                'gateway_response' => $data,
+                'gateway_response' => $providerReport,
             ]);
-
-            $this->fulfillPurchase($payment);
+            $this->fulfillPurchase($locked);
         });
     }
 
-    private function handlePaystackChargeFailed(array $data): void
+    /** A payment that never succeeded gives its coupon back. A completed payment can never be turned into a failed one. */
+    private function failPayment(Payment $payment, string $reason): void
     {
-        $reference = $data['reference'] ?? null;
-        if (!$reference) return;
-
-        $payment = Payment::where('payment_reference', $reference)->first();
-        if (!$payment) return;
-
-        $payment->update([
-            'status' => 'failed',
-            'failure_reason' => $data['gateway_response'] ?? 'Payment failed',
-            'gateway_response' => $data,
-        ]);
+        DB::transaction(function () use ($payment, $reason) {
+            $locked = Payment::whereKey($payment->id)->lockForUpdate()->first();
+            if (!$locked || !in_array($locked->status, ['pending', 'processing'], true)) {
+                return;
+            }
+            $locked->update(['status' => 'failed', 'failure_reason' => $reason]);
+            Coupon::release($locked->id);
+        });
     }
 
     private function fulfillPurchase(Payment $payment): void
     {
         if ($payment->course_id) {
             // Create enrollment
-            $enrollment = Enrollment::create([
-                'user_id' => $payment->user_id,
-                'course_id' => $payment->course_id,
-                'status' => 'active',
-                'enrollment_type' => 'purchased',
-                'price_paid' => $payment->amount,
-                'currency' => $payment->currency,
-                'enrolled_at' => now(),
-                'started_at' => now(),
-            ]);
+            $enrollment = Enrollment::firstOrCreate(
+                ['user_id' => $payment->user_id, 'course_id' => $payment->course_id],
+                [
+                    'status' => 'active',
+                    'enrollment_type' => 'purchased',
+                    'price_paid' => $payment->amount,
+                    'currency' => $payment->currency,
+                    'enrolled_at' => now(),
+                    'started_at' => now(),
+                ]
+            );
+            if ($enrollment->status !== 'active' && $enrollment->status !== 'completed') {
+                $enrollment->update(['status' => 'active']);
+            }
 
             $payment->update(['metadata' => array_merge($payment->metadata ?? [], ['enrollment_id' => $enrollment->id])]);
 
@@ -360,13 +354,10 @@ class PaymentController extends Controller
             );
         } elseif ($payment->learning_path_id) {
             // Create learning path enrollment
-            $enrollment = \App\Models\LearningPathEnrollment::create([
-                'user_id' => $payment->user_id,
-                'learning_path_id' => $payment->learning_path_id,
-                'status' => 'active',
-                'enrolled_at' => now(),
-                'started_at' => now(),
-            ]);
+            $enrollment = \App\Models\LearningPathEnrollment::firstOrCreate(
+                ['user_id' => $payment->user_id, 'learning_path_id' => $payment->learning_path_id],
+                ['status' => 'active', 'enrolled_at' => now(), 'started_at' => now()]
+            );
 
             $payment->update(['metadata' => array_merge($payment->metadata ?? [], ['enrollment_id' => $enrollment->id])]);
 
@@ -384,14 +375,6 @@ class PaymentController extends Controller
                     'enrolled_at' => now(),
                     'started_at' => now(),
                 ]);
-            }
-        }
-
-        // Record coupon usage
-        if (!empty($payment->metadata['coupon_code'])) {
-            $coupon = Coupon::where('code', $payment->metadata['coupon_code'])->first();
-            if ($coupon) {
-                $coupon->recordUsage($payment->user_id, $payment->id);
             }
         }
     }
@@ -529,7 +512,7 @@ class PaymentController extends Controller
             $query->whereDate('created_at', '<=', $request->date_to);
         }
 
-        $perPage = min($request->get('per_page', 20), 100);
+        $perPage = $this->perPage($request, 20, 100, 'per_page');
         $payments = $query->paginate($perPage);
 
         return response()->json([
@@ -608,7 +591,7 @@ class PaymentController extends Controller
             $query->where('is_active', $request->boolean('is_active'));
         }
 
-        $perPage = min($request->get('per_page', 20), 100);
+        $perPage = $this->perPage($request, 20, 100, 'per_page');
         $coupons = $query->paginate($perPage);
 
         return response()->json([
@@ -624,7 +607,7 @@ class PaymentController extends Controller
             'name' => 'required|string|max:255',
             'description' => 'nullable|string',
             'discount_type' => 'required|in:percentage,fixed_amount',
-            'discount_value' => 'required|numeric|min:0',
+            'discount_value' => 'required|numeric|min:0|max:' . ($request->input('discount_type') === 'percentage' ? '100' : '1000000'),
             'minimum_amount' => 'nullable|numeric|min:0',
             'maximum_discount' => 'nullable|numeric|min:0',
             'applies_to' => 'required|in:all,specific_courses,specific_paths,subscriptions',
@@ -660,7 +643,7 @@ class PaymentController extends Controller
             'name' => 'sometimes|string|max:255',
             'description' => 'nullable|string',
             'discount_type' => 'sometimes|in:percentage,fixed_amount',
-            'discount_value' => 'sometimes|numeric|min:0',
+            'discount_value' => 'sometimes|numeric|min:0|max:' . (($request->input('discount_type', $coupon->discount_type)) === 'percentage' ? '100' : '1000000'),
             'minimum_amount' => 'nullable|numeric|min:0',
             'maximum_discount' => 'nullable|numeric|min:0',
             'applies_to' => 'sometimes|in:all,specific_courses,specific_paths,subscriptions',
