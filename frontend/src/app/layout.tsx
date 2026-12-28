@@ -19,14 +19,14 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'),
   title: {
-    default: 'LearnHub - Your Gateway to Professional Skills',
-    template: '%s | LearnHub',
+    default: 'PAABAZAA - Your Gateway to Professional Skills',
+    template: '%s | PAABAZAA',
   },
   description: site.description,
   keywords: ['online learning', 'courses', 'education', 'skills', 'certificates', 'professional development', 'e-learning'],
-  authors: [{ name: 'LearnHub' }],
-  creator: 'LearnHub',
-  publisher: 'LearnHub',
+  authors: [{ name: 'PAABAZAA' }],
+  creator: 'PAABAZAA',
+  publisher: 'PAABAZAA',
   formatDetection: {
     email: false,
     address: false,
@@ -47,24 +47,23 @@ export const metadata: Metadata = {
     type: 'website',
     locale: 'en_US',
     url: process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000',
-    siteName: 'LearnHub',
-    title: 'LearnHub - Your Gateway to Professional Skills',
+    siteName: 'PAABAZAA',
+    title: 'PAABAZAA - Your Gateway to Professional Skills',
     description: site.description,
     images: [
       {
         url: '/og-image.png',
         width: 1200,
         height: 630,
-        alt: 'LearnHub - Online Learning Platform',
+        alt: 'PAABAZAA - Online Learning Platform',
       },
     ],
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'LearnHub - Your Gateway to Professional Skills',
+    title: 'PAABAZAA - Your Gateway to Professional Skills',
     description: site.description,
     images: ['/og-image.png'],
-    creator: '@learnhub',
   },
   icons: {
     icon: [

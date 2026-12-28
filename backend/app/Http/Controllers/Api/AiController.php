@@ -452,19 +452,20 @@ class AiController extends Controller
         $availableSummary = array_map(function ($c) {
             return "{$c['title']} ({$c['category']['name']}) - {$c['short_description']} - Level: {$c['level']}";
         }, $available);
+        $availableList = implode("\n", $availableSummary);
 
         return <<<PROMPT
 As an expert learning advisor, recommend 5 courses from the available list for this student.
 
 Student Profile:
-- Completed courses: " . implode(', ', $completedTitles) . "
-- Currently learning: " . implode(', ', $inProgressTitles) . "
-- Interests: " . implode(', ', $interests) . "
-- Current skills: " . implode(', ', $skills) . "
-- Learning goals: " . implode(', ', $goals) . "
+- Completed courses: {$this->untrusted(implode(', ', $completedTitles), 2000)}
+- Currently learning: {$this->untrusted(implode(', ', $inProgressTitles), 2000)}
+- Interests: {$this->untrusted(implode(', ', $interests), 1000)}
+- Current skills: {$this->untrusted(implode(', ', $skills), 1000)}
+- Learning goals: {$this->untrusted(implode(', ', $goals), 1000)}
 
 Available courses:
-" . implode("\n", $availableSummary) . "
+{$availableList}
 
 Please respond with a JSON array of 5 recommendations, each containing:
 - course_title (exact title from available list)
@@ -512,18 +513,19 @@ PROMPT;
         }, $available);
 
         $totalHours = $hoursPerWeek * $durationWeeks;
+        $availableList = implode("\n", $availableSummary);
 
         return <<<PROMPT
 Create a personalized study plan for a learner with the goal below:
 {$this->untrusted($goal, 500)}
 
 Available time: $hoursPerWeek hours/week for $durationWeeks weeks (total: $totalHours hours)
-Preferred topics: " . implode(', ', $preferredTopics) . "
+Preferred topics: {$this->untrusted(implode(', ', $preferredTopics), 1000)}
 
-Already completed: " . implode(', ', array_column($completed, 'title')) . "
+Already completed: {$this->untrusted(implode(', ', array_column($completed, 'title')), 2000)}
 
 Available courses to choose from:
-" . implode("\n", $availableSummary) . "
+{$availableList}
 
 Create a weekly study plan as JSON with:
 - week (1 to $durationWeeks)

@@ -5,48 +5,55 @@ import Link from 'next/link';
 import Script from 'next/script';
 import { site } from '@/lib/site';
 
-const KEY = 'cookie_consent';
-type Choice = 'accepted' | 'declined' | null;
+import { CONSENT_KEY, Consent, analyticsAllowed, readConsent, withdrawAnalytics, giveConsent, clearAnalyticsCookies } from '@/lib/consent';
 
-function read(): Choice {
-  try {
-    const v = localStorage.getItem(KEY);
-    return v === 'accepted' || v === 'declined' ? v : null;
-  } catch {
-    return null;
-  }
-}
-
+/** Buttons on the Cookie Policy page: see the current choice, change it, or withdraw consent at any time. */
 export function CookieReset() {
+  const [choice, setChoice] = useState<Consent>(null);
+  useEffect(() => setChoice(readConsent()), []);
+  const change = (c: 'accepted' | 'declined') => {
+    if (c === 'declined') withdrawAnalytics(site.gaId);
+    else giveConsent();
+    window.location.reload(); // analytics scripts are added or dropped on a clean page load
+  };
   return (
-    <button type="button" className="btn-outline" onClick={() => { try { localStorage.removeItem(KEY); } catch {} window.location.reload(); }}>
-      Reset my cookie choice
-    </button>
+    <div className="space-y-3">
+      <p role="status">
+        Your choice for analytics cookies: <strong>{choice === 'accepted' ? 'Allowed' : choice === 'declined' ? 'Not allowed' : 'Not chosen yet (analytics is off)'}</strong>
+      </p>
+      <div className="flex flex-wrap gap-3">
+        <button type="button" className="btn-outline" onClick={() => change('declined')}>Withdraw consent / decline analytics</button>
+        <button type="button" className="btn-outline" onClick={() => change('accepted')}>Allow analytics</button>
+        <button type="button" className="btn-outline" onClick={() => { try { localStorage.removeItem(CONSENT_KEY); } catch {} clearAnalyticsCookies(); window.location.reload(); }}>
+          Clear my choice
+        </button>
+      </div>
+    </div>
   );
 }
 
 /** Cookie banner. Analytics (if configured) loads only after the visitor accepts. */
 export function CookieConsent() {
-  const [choice, setChoice] = useState<Choice>(null);
+  const [choice, setChoice] = useState<Consent>(null);
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
-    setChoice(read());
+    setChoice(readConsent());
     setReady(true);
   }, []);
 
   const decide = (c: 'accepted' | 'declined') => {
-    try { localStorage.setItem(KEY, c); } catch {}
+    if (c === 'accepted') giveConsent(); else withdrawAnalytics(site.gaId);
     setChoice(c);
   };
 
   return (
     <>
-      {ready && choice === 'accepted' && site.gaId && (
+      {ready && analyticsAllowed(choice, site.gaId) && (
         <>
           <Script src={`https://www.googletagmanager.com/gtag/js?id=${site.gaId}`} strategy="afterInteractive" />
           <Script id="ga-init" strategy="afterInteractive">
-            {`window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','${site.gaId}',{anonymize_ip:true});`}
+            {`window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','${site.gaId}');`}
           </Script>
         </>
       )}

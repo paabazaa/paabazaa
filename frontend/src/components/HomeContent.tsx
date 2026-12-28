@@ -441,7 +441,7 @@ export function HomeContent() {
             <div className="grid gap-6 md:grid-cols-3">
               {[
                 {
-                  quote: "LearnHub completely changed my career trajectory. I went from knowing nothing about coding to landing a frontend developer role in 6 months. The project-based approach made all the difference.",
+                  quote: "PAABAZAA completely changed my career trajectory. I went from knowing nothing about coding to landing a frontend developer role in 6 months. The project-based approach made all the difference.",
                   author: "Sarah Mitchell",
                   role: "Frontend Developer at TechCorp",
                   avatar: null,
@@ -455,7 +455,7 @@ export function HomeContent() {
                   rating: 5,
                 },
                 {
-                  quote: "As a busy professional, I needed flexibility. LearnHub's self-paced courses let me learn on my schedule. The certificates helped me negotiate a 30% salary increase.",
+                  quote: "As a busy professional, I needed flexibility. PAABAZAA's self-paced courses let me learn on my schedule. The certificates helped me negotiate a 30% salary increase.",
                   author: "Maria Rodriguez",
                   role: "Project Manager at GlobalSoft",
                   avatar: null,

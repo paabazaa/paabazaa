@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 
 export const metadata: Metadata = {
   title: 'Your certificate',
-  description: 'View your LearnHub certificate.',
+  description: 'View your PAABAZAA certificate.',
   robots: { index: false, follow: false },
 };
 

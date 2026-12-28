@@ -166,7 +166,7 @@ export default function CertificateVerificationPage() {
                     </div>
                     <div>
                       <p className="text-sm text-slate-500 dark:text-slate-400">Instructor</p>
-                      <p className="font-medium text-slate-900 dark:text-slate-100">{cert.instructor_name || 'LearnHub'}</p>
+                      <p className="font-medium text-slate-900 dark:text-slate-100">{cert.instructor_name || 'PAABAZAA'}</p>
                     </div>
                     <div>
                       <p className="text-sm text-slate-500 dark:text-slate-400">Issued Date</p>
@@ -236,7 +236,7 @@ export default function CertificateVerificationPage() {
                     <div className="flex items-center justify-center gap-8 pt-4 border-t border-slate-200 dark:border-slate-700">
                       <div className="text-center">
                         <p className="text-xs text-slate-500 dark:text-slate-400">Authorized Signature</p>
-                        <p className="font-medium text-slate-900 dark:text-slate-100">{cert.instructor_name || 'LearnHub'}</p>
+                        <p className="font-medium text-slate-900 dark:text-slate-100">{cert.instructor_name || 'PAABAZAA'}</p>
                       </div>
                       <div className="text-center">
                         <p className="text-xs text-slate-500 dark:text-slate-400">Verification</p>

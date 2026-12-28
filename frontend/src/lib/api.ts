@@ -118,8 +118,8 @@ class ApiClient {
     });
   }
 
-  public async delete<T>(endpoint: string): Promise<ApiResponse<T>> {
-    return this.request<T>(endpoint, { method: 'DELETE' });
+  public async delete<T>(endpoint: string, data?: any): Promise<ApiResponse<T>> {
+    return this.request<T>(endpoint, data === undefined ? { method: 'DELETE' } : { method: 'DELETE', body: JSON.stringify(data) });
   }
 
   public async upload<T>(endpoint: string, file: File, fieldName: string = 'file'): Promise<ApiResponse<T>> {

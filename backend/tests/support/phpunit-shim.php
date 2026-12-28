@@ -16,6 +16,8 @@ namespace PHPUnit\Framework {
     public function assertStringStartsWith($n,$h,$m=''){ $this->ok(str_starts_with($h,$n),$m ?: "expected start $n got $h"); }
     public function assertDoesNotMatchRegularExpression($p,$s,$m=''){ $this->ok(!preg_match($p,$s),$m); }
     public function assertCount($n,$a,$m=''){ $this->ok(count($a)===$n,$m); }
+    public function assertStringNotContainsString($n,$h,$m=""){ $this->ok(!str_contains($h,$n),$m ?: "unexpected $n"); }
+    public function assertLessThanOrEqual($e,$a,$m=""){ $this->ok($a<=$e,$m ?: "expected <= $e got $a"); }
   }
 }
 namespace {

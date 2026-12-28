@@ -93,7 +93,7 @@ export default function ForumsPage() {
             posts_count: 125,
             last_post_at: '2025-01-15T10:30:00Z',
             last_post_by: { name: 'Alex M.', avatar: null },
-            created_by: { name: 'LearnHub Team', avatar: null },
+            created_by: { name: 'PAABAZAA Team', avatar: null },
           },
           {
             id: 2,

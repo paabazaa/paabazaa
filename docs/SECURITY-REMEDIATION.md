@@ -89,3 +89,9 @@ Migration `2026_12_26_000001_security_hardening`: user MFA columns; unique `coup
 5. Admins re-login and enrol MFA; set `FRONTEND_URL`, mail, and provider secrets.
 
 **Final status:** code fixes complete for items 1-11 except the unresolved missing controllers; critical/high fixes are *tested* at unit, database and browser level and *written but unexecuted* at the HTTP level. The completion criterion "independently retested" is therefore **not yet met** for the Laravel layer.
+
+## Addendum 28 Dec 2026: found while preparing for launch
+- **Laravel Sanctum was never installed.** It is not in `composer.json` or `composer.lock`, and no migration creates `personal_access_tokens`. A fresh install could not sign anyone in (`HasApiTokens` class missing). I added `laravel/sanctum:^4.0` to `composer.json` and created the token table in migration `2026_12_27_000001` (skipped if it exists). **You must run `composer require laravel/sanctum:^4.0` (or `composer update laravel/sanctum`) and commit the new `composer.lock`**; I cannot update the lock file offline.
+- AI prompts for recommendations and study plans were broken (see docs/PRIVACY-VERIFICATION.md); fixed and wrapped as untrusted data.
+- Profile photos moved to private storage; `local` disk no longer serves files.
+- Audit log: user names and emails are no longer written to it.

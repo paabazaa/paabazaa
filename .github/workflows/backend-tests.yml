@@ -111,6 +111,9 @@ jobs:
       - name: Bad data is refused (constraints, RLS, audit log)
         run: psql -h 127.0.0.1 -U postgres -d paabazaa_ci -v ON_ERROR_STOP=1 -At -f backend/database/ops/behavior-test.sql | tee /tmp/behaviour.txt && grep -q "BEHAVIOUR CHECKS PASSED" /tmp/behaviour.txt
 
+      - name: Account erasure and data retention work (psql)
+        run: psql -h 127.0.0.1 -U postgres -d paabazaa_ci -v ON_ERROR_STOP=1 -At -f backend/database/ops/privacy-test.sql | tee /tmp/privacy.txt && grep -q 'ALL .* PRIVACY CHECKS PASSED' /tmp/privacy.txt
+
       - name: Coupon limits hold under parallel requests
         env:
           PGHOST: 127.0.0.1
@@ -148,7 +151,7 @@ jobs:
       - name: Migrations roll back and re-apply
         working-directory: backend
         run: |
-          php artisan migrate:rollback --step=12 --force
+          php artisan migrate:rollback --step=13 --force
           php artisan migrate --force
 
   # Proves in a real browser that hostile lesson HTML cannot run script, through both sanitizers.
@@ -164,3 +167,4 @@ jobs:
       - run: npm install -g typescript && pip install playwright
       - run: sudo apt-get update && sudo apt-get install -y google-chrome-stable || true
       - run: python3 frontend/tests/xss/run.py
+      - run: python3 frontend/tests/consent/run.py

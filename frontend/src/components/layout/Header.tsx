@@ -33,12 +33,12 @@ export function Header() {
       <nav className="container mx-auto px-4 sm:px-6 lg:px-8" aria-label="Main navigation">
         <div className="flex h-16 lg:h-20 items-center justify-between">
           {/* Logo */}
-          <Link href="/" className="flex items-center gap-2 text-xl font-bold text-slate-900 dark:text-slate-50" aria-label="LearnHub Home">
+          <Link href="/" className="flex items-center gap-2 text-xl font-bold text-slate-900 dark:text-slate-50" aria-label="PAABAZAA Home">
             <svg className="h-8 w-8 text-primary-600" viewBox="0 0 32 32" fill="none" aria-hidden="true">
               <rect width="32" height="32" rx="8" className="fill-current" />
               <path d="M8 12h16M8 16h12M8 20h8" stroke="white" strokeWidth="2.5" strokeLinecap="round" />
             </svg>
-            <span>LearnHub</span>
+            <span>PAABAZAA</span>
           </Link>
 
           {/* Desktop Navigation */}

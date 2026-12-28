@@ -255,7 +255,7 @@ export default function SearchPage() {
         <Header />
         <main className="flex-1 flex items-center justify-center py-20">
           <div className="container mx-auto px-4 max-w-3xl text-center">
-            <h1 className="heading-1 mb-4 text-slate-900 dark:text-slate-50">Search LearnHub</h1>
+            <h1 className="heading-1 mb-4 text-slate-900 dark:text-slate-50">Search PAABAZAA</h1>
             <p className="text-body-lg text-slate-600 dark:text-slate-400 mb-8">
               Find courses, learning paths, instructors, and community discussions
             </p>

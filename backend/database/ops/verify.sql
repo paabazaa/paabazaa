@@ -1,7 +1,7 @@
 -- Read-only health check for the checklist. Run against any environment:
 --   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/ops/verify.sql
 -- Every row should say PASS. Anything else lists what to fix in the detail column.
-with framework(name) as (values ('cache'),('cache_locks'),('jobs'),('job_batches'),('failed_jobs'),('sessions'),('password_reset_tokens'),('migrations')),
+with framework(name) as (values ('cache'),('cache_locks'),('jobs'),('job_batches'),('failed_jobs'),('sessions'),('password_reset_tokens'),('personal_access_tokens'),('migrations')),
 -- *_id columns that are intentionally NOT foreign keys: ids issued by Stripe/Paystack, a polymorphic
 -- reference, and the audit log (which must outlive the rows and users it describes).
 exceptions(e) as (values ('audit_logs.actor_id'),('audit_logs.record_id'),('notifications.notifiable_id'),('subscriptions.stripe_price_id'),

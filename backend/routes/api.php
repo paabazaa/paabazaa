@@ -17,6 +17,8 @@ use App\Http\Controllers\Api\SearchController;
 use Illuminate\Support\Facades\Route;
 
 // Public routes
+// Profile photos: private storage, reachable only with a signed, expiring link
+Route::get('/profile-photos/{profile}', [\App\Http\Controllers\Api\ProfilePhotoController::class, 'show'])->middleware(['signed', 'throttle:120,1'])->name('profile-photo');
 Route::post('/contact', [\App\Http\Controllers\Api\ContactController::class, 'store'])->middleware('throttle:5,1');
 Route::post('/auth/register', [AuthController::class, 'register'])->middleware('throttle:register');
 Route::post('/auth/login', [AuthController::class, 'login'])->middleware('throttle:login');
@@ -75,6 +77,7 @@ Route::middleware(['auth:sanctum', 'audit.actor'])->group(function () {
     Route::put('/auth/profile', [AuthController::class, 'updateProfile']);
     Route::put('/auth/password', [AuthController::class, 'updatePassword']);
     Route::post('/auth/avatar', [AuthController::class, 'uploadAvatar']);
+    Route::delete('/auth/account', [AuthController::class, 'deleteAccount'])->middleware('throttle:account');
     Route::post('/auth/email/verify', [AuthController::class, 'sendVerificationEmail'])->middleware('throttle:verify-email');
     // Administrator two-step sign-in (authenticator app)
     Route::post('/auth/mfa/setup', [\App\Http\Controllers\Api\MfaController::class, 'setup'])->middleware('throttle:mfa');

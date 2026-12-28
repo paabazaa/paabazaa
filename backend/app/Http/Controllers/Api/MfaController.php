@@ -37,7 +37,7 @@ class MfaController extends Controller
 
         return response()->json(['success' => true, 'data' => [
             'secret' => $secret,
-            'otpauth_uri' => Totp::uri($secret, $user->email, config('app.name', 'LearnHub')),
+            'otpauth_uri' => Totp::uri($secret, $user->email, config('app.name', 'PAABAZAA')),
         ]]);
     }
 

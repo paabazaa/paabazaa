@@ -8,9 +8,9 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const course = await fetchPublic<Course>(`/courses/${encodeURIComponent(slug)}`);
   const name = course?.title || slug.replace(/-/g, ' ');
   const filler = course?.has_certificate
-    ? 'This free LearnHub course has lessons, graded assessments and a verified certificate.'
-    : 'This is a free LearnHub course with lessons and assessments.';
-  return make(`/courses/${slug}`, name, fitDescription(course?.short_description || `Learn ${name} on LearnHub.`, filler));
+    ? 'This free PAABAZAA course has lessons, graded assessments and a verified certificate.'
+    : 'This is a free PAABAZAA course with lessons and assessments.';
+  return make(`/courses/${slug}`, name, fitDescription(course?.short_description || `Learn ${name} on PAABAZAA.`, filler));
 }
 
 export default function Layout({ children }: { children: React.ReactNode }) {

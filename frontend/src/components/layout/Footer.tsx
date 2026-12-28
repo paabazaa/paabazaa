@@ -40,12 +40,12 @@ export function Footer() {
         <div className="grid gap-8 md:grid-cols-2 lg:grid-cols-6">
           {/* Brand */}
           <div className="lg:col-span-2">
-            <Link href="/" className="flex items-center gap-2 text-xl font-bold text-slate-900 dark:text-slate-50" aria-label="LearnHub Home">
+            <Link href="/" className="flex items-center gap-2 text-xl font-bold text-slate-900 dark:text-slate-50" aria-label="PAABAZAA Home">
               <svg className="h-8 w-8 text-primary-600" viewBox="0 0 32 32" fill="none" aria-hidden="true">
                 <rect width="32" height="32" rx="8" className="fill-current" />
                 <path d="M8 12h16M8 16h12M8 20h8" stroke="white" strokeWidth="2.5" strokeLinecap="round" />
               </svg>
-              <span>LearnHub</span>
+              <span>PAABAZAA</span>
             </Link>
             <p className="mt-4 text-body text-slate-600 dark:text-slate-400 max-w-xs">
               Master in-demand skills with expert-led courses. Join millions of learners worldwide and advance your career.
@@ -119,7 +119,7 @@ export function Footer() {
         {/* Bottom */}
         <div className="mt-12 flex flex-col items-center justify-between gap-4 border-t border-neutral-200 pt-8 md:flex-row dark:border-neutral-800">
           <p className="text-slate-500 dark:text-slate-400 text-sm">
-            © <CurrentYear /> LearnHub. All rights reserved.
+            © <CurrentYear /> PAABAZAA. All rights reserved.
           </p>
           <div className="flex items-center gap-6 text-sm">
             <span className="text-slate-500 dark:text-slate-400">Made with care for learners worldwide</span>

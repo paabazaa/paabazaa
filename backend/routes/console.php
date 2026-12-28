@@ -13,3 +13,6 @@ Schedule::command('certificates:issue-eligible')->hourly()->withoutOverlapping()
 
 // Unpaid payments that never finished give their coupon back.
 Schedule::command('payments:release-stale')->hourly()->withoutOverlapping();
+
+// Retention: expired sessions, tokens, reset links, old contact messages and audit rows; never-verified sign-ups.
+Schedule::command('privacy:purge')->dailyAt('02:30')->withoutOverlapping();

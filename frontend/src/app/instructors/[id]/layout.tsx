@@ -9,7 +9,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   const rows = Array.isArray(list) ? list : list?.data;
   const name = rows?.[0]?.instructor?.name;
   const title = name ? `${name}, instructor` : 'Instructor profile';
-  const text = name ? `See the free courses taught by ${name} on LearnHub.` : 'See the free courses taught by this instructor on LearnHub.';
+  const text = name ? `See the free courses taught by ${name} on PAABAZAA.` : 'See the free courses taught by this instructor on PAABAZAA.';
   return make(`/instructors/${id}`, title, fitDescription(text, 'Browse their lessons and start learning today, free of charge, with a verified certificate.'));
 }
 

@@ -7,7 +7,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const { slug } = await params;
   const cat = await fetchPublic<Category>(`/categories/${encodeURIComponent(slug)}`);
   const name = cat?.name || slug.replace(/-/g, ' ');
-  return make(`/categories/${slug}`, `${name} courses`, fitDescription(cat?.description || `Browse the free ${name} courses on LearnHub.`, `Browse every free ${name} course on LearnHub and start learning today.`));
+  return make(`/categories/${slug}`, `${name} courses`, fitDescription(cat?.description || `Browse the free ${name} courses on PAABAZAA.`, `Browse every free ${name} course on PAABAZAA and start learning today.`));
 }
 
 export default function Layout({ children }: { children: React.ReactNode }) {

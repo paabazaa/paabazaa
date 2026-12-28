@@ -111,12 +111,12 @@ export default function ForumPage() {
           posts_count: 125,
           last_post_at: '2025-01-15T10:30:00Z',
           last_post_by: { name: 'Alex M.', avatar: null },
-          created_by: { name: 'LearnHub Team', avatar: null },
+          created_by: { name: 'PAABAZAA Team', avatar: null },
         });
         setPosts([
           {
             id: 1,
-            title: 'Welcome to LearnHub Community!',
+            title: 'Welcome to PAABAZAA Community!',
             content: 'Welcome everyone! This is the general discussion forum where you can introduce yourself, share your learning goals, and connect with fellow learners.',
             type: 'announcement',
             is_pinned: true,
@@ -125,7 +125,7 @@ export default function ForumPage() {
             likes_count: 45,
             replies_count: 12,
             last_activity_at: '2025-01-15T10:30:00Z',
-            user: { id: 1, name: 'LearnHub Team', avatar: null, headline: 'Official LearnHub Account' },
+            user: { id: 1, name: 'PAABAZAA Team', avatar: null, headline: 'Official PAABAZAA Account' },
             parent_id: null,
           },
           {

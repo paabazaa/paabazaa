@@ -277,6 +277,7 @@ export default function DashboardPage() {
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
               <div>
                 <h1 className="heading-1 mb-2 text-slate-900 dark:text-slate-50">Dashboard</h1>
+                <p className="mb-2 text-sm"><Link href="/dashboard/account" className="text-primary-600 hover:underline">Account and privacy</Link></p>
                 <p className="text-slate-600 dark:text-slate-400">Track your learning progress and continue where you left off</p>
                 {studentNumber && (
                   <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">
@@ -563,7 +564,7 @@ export default function DashboardPage() {
                         </div>
                         <h3 className="font-semibold text-slate-900 dark:text-slate-50 mb-1">{certificate.course_title}</h3>
                         <p className="text-sm text-slate-500 dark:text-slate-400 mb-3">
-                          Instructor: {certificate.instructor_name || 'LearnHub'}
+                          Instructor: {certificate.instructor_name || 'PAABAZAA'}
                         </p>
                         <p className="text-sm text-slate-500 dark:text-slate-400 mb-4">
                           Issued: {formatDate(certificate.issued_at)}

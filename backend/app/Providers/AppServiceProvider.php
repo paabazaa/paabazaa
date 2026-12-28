@@ -52,6 +52,7 @@ class AppServiceProvider extends ServiceProvider
             Limit::perHour(6)->by('pwreset-account:' . strtolower((string) $r->input('email'))),
         ]);
         RateLimiter::for('verify-email', fn (Request $r) => [Limit::perMinute(6)->by('verify:' . ($r->user()?->id ?? $r->ip()))]);
+        RateLimiter::for('account', fn (Request $r) => [Limit::perHour(5)->by('account:' . ($r->user()?->id ?? $r->ip()))]);
         RateLimiter::for('mfa', fn (Request $r) => [Limit::perMinute(5)->by('mfa:' . ($r->user()?->id ?? $r->ip()))]);
         RateLimiter::for('ai', fn (Request $r) => [
             Limit::perMinute(10)->by('ai:' . ($r->user()?->id ?? $r->ip())),

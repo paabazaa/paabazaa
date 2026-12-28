@@ -35,3 +35,13 @@
 - Sitemap: `app/sitemap.ts` (lists indexable pages plus every course, category and learning path from the API). Dates come from `scripts/lastmod.mjs`, which runs before each build.
 - Robots: `app/robots.ts` lets Google in and closes admin, private and API paths.
 - Structured data: Organization and WebSite on the home page, Course on each course page.
+
+## Privacy and accounts (added 28 Dec 2026)
+- [ ] `composer require laravel/sanctum:^4.0` and commit `composer.lock` (Sanctum was missing)
+- [ ] Run `pnpm build`, `pnpm lint`, and the CI workflow; fix anything they report
+- [ ] Set SMTP in the server `.env`, run `php artisan mail:check you@yourdomain`, confirm the message ARRIVES
+- [ ] Set `APP_NAME=PAABAZAA`, `FRONTEND_URL`, `NEXT_PUBLIC_CONTACT_EMAIL`, `NEXT_PUBLIC_CONTACT_ADDRESS`
+- [ ] Fill every yellow "to confirm" item on `/privacy`
+- [ ] Run `php artisan migrate` then `php artisan photos:make-private`
+- [ ] Make sure the scheduler runs (`php artisan schedule:run` every minute) so `privacy:purge` works
+- [ ] Replace sample testimonials and sample forum content in `HomeContent.tsx` and `forums` pages with real content or remove them (they are invented)
